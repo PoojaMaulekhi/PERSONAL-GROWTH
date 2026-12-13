@@ -1,0 +1,128 @@
+import { z } from "zod";
+
+export const registerSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(60),
+  email: z.string().trim().email("Invalid email address").toLowerCase(),
+  password: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .max(100),
+});
+
+export const loginSchema = z.object({
+  email: z.string().trim().email("Invalid email address").toLowerCase(),
+  password: z.string().min(1, "Password is required"),
+});
+
+export const createWorkspaceSchema = z.object({
+  name: z.string().trim().min(2, "Workspace name must be at least 2 characters").max(50),
+  slug: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9-]+$/, "Slug can only contain lowercase letters, numbers, and hyphens")
+    .min(2)
+    .max(48)
+    .optional()
+    .or(z.literal("")),
+});
+
+export const updateWorkspaceSchema = z.object({
+  workspaceId: z.string().cuid(),
+  name: z.string().trim().min(2, "Workspace name must be at least 2 characters").max(50),
+});
+
+export const inviteMemberSchema = z.object({
+  workspaceId: z.string().cuid(),
+  email: z.string().trim().email("Invalid email address").toLowerCase(),
+  role: z.enum(["ADMIN", "MEMBER"]),
+});
+
+export const updateMemberRoleSchema = z.object({
+  workspaceId: z.string().cuid(),
+  memberId: z.string().cuid(),
+  role: z.enum(["OWNER", "ADMIN", "MEMBER"]),
+});
+
+export const removeMemberSchema = z.object({
+  workspaceId: z.string().cuid(),
+  memberId: z.string().cuid(),
+});
+
+export const createProjectSchema = z.object({
+  workspaceId: z.string().cuid(),
+  name: z.string().trim().min(2, "Project name must be at least 2 characters").max(60),
+  key: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9]{2,8}$/, "Key must be 2-8 uppercase letters or numbers"),
+  description: z.string().trim().max(300).optional(),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#6366f1"),
+});
+
+export const updateProjectSchema = z.object({
+  projectId: z.string().cuid(),
+  name: z.string().trim().min(2).max(60),
+  description: z.string().trim().max(300).optional().nullable(),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+});
+
+export const createColumnSchema = z.object({
+  projectId: z.string().cuid(),
+  name: z.string().trim().min(1, "Column name is required").max(40),
+  category: z.enum(["TODO", "IN_PROGRESS", "DONE"]).default("TODO"),
+});
+
+export const updateColumnSchema = z.object({
+  columnId: z.string().cuid(),
+  name: z.string().trim().min(1).max(40),
+  category: z.enum(["TODO", "IN_PROGRESS", "DONE"]),
+});
+
+export const reorderColumnsSchema = z.object({
+  projectId: z.string().cuid(),
+  orderedColumnIds: z.array(z.string().cuid()).min(1),
+});
+
+export const createTaskSchema = z.object({
+  projectId: z.string().cuid(),
+  columnId: z.string().cuid(),
+  title: z.string().trim().min(1, "Task title is required").max(160),
+  description: z.string().max(10000).optional(),
+  priority: z.enum(["URGENT", "HIGH", "MEDIUM", "LOW", "NONE"]).default("NONE"),
+  assigneeId: z.string().cuid().optional().nullable(),
+  dueDate: z.string().optional().nullable(),
+  labelIds: z.array(z.string().cuid()).optional(),
+});
+
+export const updateTaskSchema = z.object({
+  taskId: z.string().cuid(),
+  title: z.string().trim().min(1, "Task title is required").max(160).optional(),
+  description: z.string().max(10000).optional().nullable(),
+  priority: z.enum(["URGENT", "HIGH", "MEDIUM", "LOW", "NONE"]).optional(),
+  assigneeId: z.string().cuid().optional().nullable(),
+  columnId: z.string().cuid().optional(),
+  dueDate: z.string().optional().nullable(),
+  labelIds: z.array(z.string().cuid()).optional(),
+});
+
+export const moveTaskSchema = z.object({
+  projectId: z.string().cuid(),
+  taskId: z.string().cuid(),
+  targetColumnId: z.string().cuid(),
+  targetOrderedTaskIds: z.array(z.string().cuid()),
+  sourceColumnId: z.string().cuid().optional(),
+  sourceOrderedTaskIds: z.array(z.string().cuid()).optional(),
+});
+
+export const createLabelSchema = z.object({
+  workspaceId: z.string().cuid(),
+  name: z.string().trim().min(1, "Label name is required").max(30),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/).default("#6366f1"),
+});
+
+export const createCommentSchema = z.object({
+  taskId: z.string().cuid(),
+  content: z.string().trim().min(1, "Comment cannot be empty").max(5000),
+});
