@@ -85,6 +85,12 @@ export function KanbanBoard({
 }: KanbanBoardProps) {
   const router = useRouter();
   const [columns, setColumns] = React.useState<BoardColumnType[]>(initialColumns);
+  const [prevInitialColumns, setPrevInitialColumns] =
+    React.useState<BoardColumnType[]>(initialColumns);
+  if (prevInitialColumns !== initialColumns) {
+    setPrevInitialColumns(initialColumns);
+    setColumns(initialColumns);
+  }
   const [filters, setFilters] = React.useState<BoardFilters>({
     search: "",
     assigneeId: "ALL",
@@ -112,10 +118,6 @@ export function KanbanBoard({
 
   const snapshotRef = React.useRef<BoardColumnType[]>(initialColumns);
   const dragSourceColRef = React.useRef<string | null>(null);
-
-  React.useEffect(() => {
-    setColumns(initialColumns);
-  }, [initialColumns]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -635,6 +637,7 @@ export function KanbanBoard({
       </Dialog>
 
       <TaskDetailSheet
+        key={selectedTask?.id ?? "closed"}
         task={selectedTask}
         projectKey={project.key}
         columns={columns}

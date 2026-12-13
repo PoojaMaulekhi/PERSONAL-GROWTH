@@ -60,21 +60,14 @@ export function TaskDetailSheet({
   onTaskUpdated,
   onTaskDeleted,
 }: TaskDetailSheetProps) {
-  const [title, setTitle] = React.useState("");
-  const [description, setDescription] = React.useState("");
-  const [previewDesc, setPreviewDesc] = React.useState(false);
+  const [title, setTitle] = React.useState(task?.title ?? "");
+  const [description, setDescription] = React.useState(task?.description ?? "");
+  const [previewDesc, setPreviewDesc] = React.useState(
+    Boolean(task?.description)
+  );
   const [commentText, setCommentText] = React.useState("");
   const [saving, setSaving] = React.useState(false);
   const [commenting, setCommenting] = React.useState(false);
-
-  React.useEffect(() => {
-    if (task) {
-      setTitle(task.title);
-      setDescription(task.description ?? "");
-      setPreviewDesc(Boolean(task.description));
-      setCommentText("");
-    }
-  }, [task]);
 
   if (!task) return null;
 
