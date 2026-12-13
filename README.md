@@ -2,19 +2,28 @@
 
 A production-quality Trello/Linear-lite project management SaaS built with **Next.js App Router**, **TypeScript**, **Tailwind CSS + shadcn/ui**, **PostgreSQL + Prisma**, **Auth.js v5**, and **dnd-kit**.
 
+## Key Features
+
+- **Multi-Tenant Workspaces & RBAC:** Create/switch workspaces, manage roles (`OWNER`, `ADMIN`, `MEMBER`), and send 7-day token invite links.
+- **Command Palette (`Cmd+K` / `Ctrl+K`):** Instant keyboard navigation across projects, tasks, workspace settings, and theme switching.
+- **Board & List Views:** Accessible `dnd-kit` Kanban board (pointer + keyboard DnD, optimistic UI, custom columns) alongside a Linear-style grouped List view.
+- **Rich Task Details:** Subtask checklists with progress bar, story point estimates, Markdown descriptions (edit & GFM preview), workspace labels, due dates, comments, task-level activity history, and shareable `?task=` deep links.
+- **Analytics Dashboard:** Status counts, completion rate, project health bars, priority distribution, team workload, "Assigned to Me", overdue tracking, and workspace activity feed.
+- **Account Settings:** Update display name and change password for credentials accounts.
+
 ## Tech Stack
 
 - **Framework:** Next.js (App Router, Server Actions, Middleware) + Strict TypeScript
 - **Styling & UI:** Tailwind CSS v4, shadcn/ui (Radix UI), Lucide Icons, `next-themes` (dark mode), `sonner` toasts
 - **Database:** PostgreSQL + Prisma ORM (Neon or Supabase ready)
 - **Auth:** Auth.js v5 (Google OAuth, GitHub OAuth, Email/Password with `bcryptjs`)
-- **Drag & Drop:** `dnd-kit` (`PointerSensor` + `KeyboardSensor` accessibility, optimistic UI)
-- **Validation:** Zod on all Server Actions + server-side RBAC (`OWNER`, `ADMIN`, `MEMBER`)
+- **Drag & Drop:** `dnd-kit` (`PointerSensor` + `KeyboardSensor`)
+- **Validation:** Zod on all Server Actions + server-side role checks
 
 ## Architecture Overview
 
 - `app/` — Route groups for auth (`/login`, `/register`), protected workspace shell (`/[slug]`, `/[slug]/projects/[projectId]`, `/[slug]/settings`), and token invites (`/invite/[token]`).
-- `actions/` — Zod-validated Server Actions for auth, workspaces, members/invites, projects, columns, tasks, and comments. Every mutation runs `requireWorkspaceRole` before touching the database.
+- `actions/` — Zod-validated Server Actions for auth/profile, workspaces, members/invites, projects, columns, tasks, subtasks, and comments.
 - `components/` — Modular client/UI components (`board/`, `task/`, `settings/`, `layout/`, `ui/`).
 - `lib/` — Prisma singleton (`db.ts`), Auth.js configuration (`auth.config.ts`, `auth.ts`), RBAC guards (`auth-guard.ts`), activity logger (`activity.ts`), and shared Zod schemas (`validators.ts`).
 - `prisma/` — Relational schema (`schema.prisma`) and demo seed script (`seed.ts`).
@@ -54,7 +63,7 @@ A production-quality Trello/Linear-lite project management SaaS built with **Nex
 
 ## Screenshots
 
-- _Dashboard Overview (`/[slug]`)_ — Add screenshot here
-- _Kanban Board (`/[slug]/projects/[projectId]`)_ — Add screenshot here
-- _Task Detail & Markdown Comments_ — Add screenshot here
+- _Dashboard Analytics (`/[slug]`)_ — Add screenshot here
+- _Kanban Board & List View (`/[slug]/projects/[projectId]`)_ — Add screenshot here
+- _Command Palette (`Cmd+K`) & Task Detail Modal_ — Add screenshot here
 - _Workspace Settings & Invites (`/[slug]/settings`)_ — Add screenshot here

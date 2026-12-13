@@ -2,7 +2,7 @@
 
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Calendar, MessageSquare } from "lucide-react";
+import { Calendar, CheckSquare, MessageSquare } from "lucide-react";
 import { format, isPast, isToday } from "date-fns";
 import { BoardTask, PRIORITY_META } from "@/lib/board-types";
 import { cn, getInitials } from "@/lib/utils";
@@ -45,6 +45,7 @@ export function TaskCard({
   const dueDateObj = task.dueDate ? new Date(task.dueDate) : null;
   const isOverdue =
     dueDateObj && !isDoneColumn && isPast(dueDateObj) && !isToday(dueDateObj);
+  const completedSubtasks = task.subtasks.filter((s) => s.completed).length;
 
   return (
     <div
@@ -117,10 +118,21 @@ export function TaskCard({
               {format(dueDateObj, "MMM d")}
             </span>
           )}
+          {task.subtasks.length > 0 && (
+            <span className="inline-flex items-center gap-1 text-[11px]">
+              <CheckSquare className="h-3 w-3" />
+              {completedSubtasks}/{task.subtasks.length}
+            </span>
+          )}
           {task.comments.length > 0 && (
             <span className="inline-flex items-center gap-1 text-[11px]">
               <MessageSquare className="h-3 w-3" />
               {task.comments.length}
+            </span>
+          )}
+          {task.estimate !== null && (
+            <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">
+              {task.estimate}pt
             </span>
           )}
         </div>

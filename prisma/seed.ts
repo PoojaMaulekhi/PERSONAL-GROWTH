@@ -100,11 +100,13 @@ async function main() {
     title: string;
     description: string;
     priority: Priority;
+    estimate: number | null;
     columnId: string;
     order: number;
     assigneeId: string | null;
     dueDate: Date | null;
     labelNames: string[];
+    subtasks?: Array<{ title: string; completed: boolean }>;
   }> = [
     {
       number: 1,
@@ -112,17 +114,23 @@ async function main() {
       description:
         "Ensure `KeyboardSensor` works smoothly with `sortableKeyboardCoordinates` across columns.\n\n- Space to pick up\n- Arrow keys to move\n- Enter to open details",
       priority: "HIGH",
+      estimate: 3,
       columnId: todoCol.id,
       order: 0,
       assigneeId: maya.id,
       dueDate: nextWeek,
       labelNames: ["Improvement"],
+      subtasks: [
+        { title: "Wire KeyboardSensor in DndContext", completed: true },
+        { title: "Verify Enter opens task detail sheet", completed: false },
+      ],
     },
     {
       number: 2,
       title: "Fix timezone offset on overdue badge",
       description: "Compare due dates cleanly against the user's current date.",
       priority: "URGENT",
+      estimate: 2,
       columnId: todoCol.id,
       order: 1,
       assigneeId: alex.id,
@@ -135,17 +143,24 @@ async function main() {
       description:
         "Admins can generate expiring 7-day invite links and assign `ADMIN` or `MEMBER` roles.",
       priority: "MEDIUM",
+      estimate: 5,
       columnId: inProgressCol.id,
       order: 0,
       assigneeId: alex.id,
       dueDate: nextWeek,
       labelNames: ["Feature"],
+      subtasks: [
+        { title: "Create Invite schema & token generator", completed: true },
+        { title: "Validate invite email on acceptance", completed: true },
+        { title: "Add invite copy/revoke controls", completed: false },
+      ],
     },
     {
       number: 4,
       title: "Configure Auth.js v5 with OAuth & Credentials",
       description: "Google, GitHub, and email/password authentication backed by Prisma.",
       priority: "HIGH",
+      estimate: 5,
       columnId: doneCol.id,
       order: 0,
       assigneeId: maya.id,
@@ -165,8 +180,20 @@ async function main() {
         title: t.title,
         description: t.description,
         priority: t.priority,
+        estimate: t.estimate,
         order: t.order,
         dueDate: t.dueDate,
+        subtasks: t.subtasks?.length
+          ? {
+              createMany: {
+                data: t.subtasks.map((s, idx) => ({
+                  title: s.title,
+                  completed: s.completed,
+                  order: idx,
+                })),
+              },
+            }
+          : undefined,
         labels: {
           connect: t.labelNames
             .map((name) => labelByName.get(name))

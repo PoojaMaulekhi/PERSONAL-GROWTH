@@ -91,6 +91,7 @@ export const createTaskSchema = z.object({
   title: z.string().trim().min(1, "Task title is required").max(160),
   description: z.string().max(10000).optional(),
   priority: z.enum(["URGENT", "HIGH", "MEDIUM", "LOW", "NONE"]).default("NONE"),
+  estimate: z.number().int().min(0).max(100).optional().nullable(),
   assigneeId: z.string().cuid().optional().nullable(),
   dueDate: z.string().optional().nullable(),
   labelIds: z.array(z.string().cuid()).optional(),
@@ -101,6 +102,7 @@ export const updateTaskSchema = z.object({
   title: z.string().trim().min(1, "Task title is required").max(160).optional(),
   description: z.string().max(10000).optional().nullable(),
   priority: z.enum(["URGENT", "HIGH", "MEDIUM", "LOW", "NONE"]).optional(),
+  estimate: z.number().int().min(0).max(100).optional().nullable(),
   assigneeId: z.string().cuid().optional().nullable(),
   columnId: z.string().cuid().optional(),
   dueDate: z.string().optional().nullable(),
@@ -125,4 +127,36 @@ export const createLabelSchema = z.object({
 export const createCommentSchema = z.object({
   taskId: z.string().cuid(),
   content: z.string().trim().min(1, "Comment cannot be empty").max(5000),
+});
+
+export const createSubtaskSchema = z.object({
+  taskId: z.string().cuid(),
+  title: z.string().trim().min(1, "Subtask title is required").max(160),
+});
+
+export const toggleSubtaskSchema = z.object({
+  subtaskId: z.string().cuid(),
+  completed: z.boolean(),
+});
+
+export const updateProfileSchema = z.object({
+  name: z.string().trim().min(2, "Name must be at least 2 characters").max(60),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, "Current password is required"),
+  newPassword: z.string().min(8, "New password must be at least 8 characters").max(100),
+});
+
+export const bulkUpdateTasksSchema = z.object({
+  projectId: z.string().cuid(),
+  taskIds: z.array(z.string().cuid()).min(1, "Select at least one task"),
+  columnId: z.string().cuid().optional(),
+  priority: z.enum(["URGENT", "HIGH", "MEDIUM", "LOW", "NONE"]).optional(),
+  assigneeId: z.string().cuid().optional().nullable(),
+});
+
+export const bulkDeleteTasksSchema = z.object({
+  projectId: z.string().cuid(),
+  taskIds: z.array(z.string().cuid()).min(1, "Select at least one task"),
 });

@@ -2,16 +2,20 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatDistanceToNow, format } from "date-fns";
 import {
+  Activity as ActivityIcon,
   AlertTriangle,
+  BarChart3,
   CheckCircle2,
   CircleDot,
   Clock,
   FolderKanban,
-  Activity as ActivityIcon,
+  UserCheck,
+  Users,
 } from "lucide-react";
 import { requireWorkspaceBySlug } from "@/lib/auth-guard";
 import { db } from "@/lib/db";
-import { getInitials } from "@/lib/utils";
+import { PRIORITY_META, PriorityValue } from "@/lib/board-types";
+import { cn, getInitials } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -62,32 +66,32 @@ export default async function WorkspaceDashboardPage({
 
   const now = new Date();
 
-  const [projects, tasks, overdueTasks, activities] = await Promise.all([
+  const [projects, tasks, members, activities] = await Promise.all([
     db.project.findMany({
       where: { workspaceId: ctx.workspace.id },
-      include: { _count: { select: { tasks: true } } },
       orderBy: { createdAt: "asc" },
     }),
     db.task.findMany({
       where: { project: { workspaceId: ctx.workspace.id } },
       select: {
         id: true,
-        column: { select: { category: true } },
-      },
-    }),
-    db.task.findMany({
-      where: {
-        project: { workspaceId: ctx.workspace.id },
-        dueDate: { lt: now },
-        column: { category: { not: "DONE" } },
-      },
-      include: {
+        number: true,
+        title: true,
+        priority: true,
+        dueDate: true,
+        projectId: true,
+        assigneeId: true,
         project: { select: { id: true, name: true, key: true } },
-        column: { select: { name: true } },
-        assignee: { select: { name: true, email: true, image: true } },
+        column: { select: { name: true, category: true } },
       },
-      orderBy: { dueDate: "asc" },
-      take: 8,
+      orderBy: { updatedAt: "desc" },
+    }),
+    db.member.findMany({
+      where: { workspaceId: ctx.workspace.id },
+      include: {
+        user: { select: { id: true, name: true, email: true, image: true } },
+      },
+      orderBy: { createdAt: "asc" },
     }),
     db.activity.findMany({
       where: { workspaceId: ctx.workspace.id },
@@ -95,28 +99,83 @@ export default async function WorkspaceDashboardPage({
         actor: { select: { name: true, email: true, image: true } },
       },
       orderBy: { createdAt: "desc" },
-      take: 12,
+      take: 10,
     }),
   ]);
 
-  const counts = {
-    TODO: 0,
-    IN_PROGRESS: 0,
-    DONE: 0,
+  const counts = { TODO: 0, IN_PROGRESS: 0, DONE: 0 };
+  const priorityCounts: Record<PriorityValue, number> = {
+    URGENT: 0,
+    HIGH: 0,
+    MEDIUM: 0,
+    LOW: 0,
+    NONE: 0,
   };
+
   for (const t of tasks) {
     counts[t.column.category]++;
+    priorityCounts[t.priority]++;
   }
+
+  const totalTasks = tasks.length;
+  const completionPct =
+    totalTasks > 0 ? Math.round((counts.DONE / totalTasks) * 100) : 0;
+
+  const overdueTasks = tasks
+    .filter((t) => t.dueDate && t.dueDate < now && t.column.category !== "DONE")
+    .sort((a, b) => a.dueDate!.getTime() - b.dueDate!.getTime())
+    .slice(0, 8);
+
+  const myOpenTasks = tasks
+    .filter((t) => t.assigneeId === ctx.user.id && t.column.category !== "DONE")
+    .slice(0, 8);
+
+  const projectProgress = projects.map((p) => {
+    const projectTasks = tasks.filter((t) => t.projectId === p.id);
+    const doneCount = projectTasks.filter(
+      (t) => t.column.category === "DONE"
+    ).length;
+    const pct =
+      projectTasks.length > 0
+        ? Math.round((doneCount / projectTasks.length) * 100)
+        : 0;
+    return {
+      ...p,
+      total: projectTasks.length,
+      done: doneCount,
+      pct,
+    };
+  });
+
+  const memberWorkload = members.map((m) => {
+    const assigned = tasks.filter(
+      (t) => t.assigneeId === m.user.id && t.column.category !== "DONE"
+    );
+    const overdue = assigned.filter((t) => t.dueDate && t.dueDate < now).length;
+    return {
+      user: m.user,
+      openCount: assigned.length,
+      overdueCount: overdue,
+    };
+  });
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          {ctx.workspace.name}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Overview of task progress, overdue items, and recent team activity.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {ctx.workspace.name}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Workspace velocity, priority breakdown, team workload, and activity.
+          </p>
+        </div>
+        <div className="text-right">
+          <p className="text-xs text-muted-foreground">Overall completion</p>
+          <p className="text-lg font-semibold">
+            {completionPct}% ({counts.DONE}/{totalTasks})
+          </p>
+        </div>
       </div>
 
       {/* Status summary cards */}
@@ -172,41 +231,59 @@ export default async function WorkspaceDashboardPage({
         </Card>
       </div>
 
-      {/* Projects row */}
+      {/* Projects health */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <FolderKanban className="h-4 w-4 text-primary" />
             Projects ({projects.length})
           </CardTitle>
-          <CardDescription>Jump directly into a Kanban board.</CardDescription>
+          <CardDescription>
+            Completion progress across all workspace projects.
+          </CardDescription>
         </CardHeader>
         <CardContent>
-          {projects.length === 0 ? (
+          {projectProgress.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No projects yet. Create one from the sidebar to start tracking tasks.
             </p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {projects.map((p) => (
+              {projectProgress.map((p) => (
                 <Link
                   key={p.id}
                   href={`/${ctx.workspace.slug}/projects/${p.id}`}
-                  className="flex items-center justify-between rounded-lg border p-3.5 transition-colors hover:border-primary/50 hover:bg-accent/40"
+                  className="space-y-2.5 rounded-lg border p-3.5 transition-colors hover:border-primary/50 hover:bg-accent/40"
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                       <span
-                        className="h-2.5 w-2.5 rounded-full"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full"
                         style={{ backgroundColor: p.color }}
                       />
                       <span className="truncate font-medium">{p.name}</span>
                     </div>
-                    <p className="mt-1 font-mono text-xs text-muted-foreground">
+                    <Badge variant="secondary" className="font-mono text-[10px]">
                       {p.key}
-                    </p>
+                    </Badge>
                   </div>
-                  <Badge variant="secondary">{p._count.tasks} tasks</Badge>
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-xs text-muted-foreground">
+                      <span>
+                        {p.done}/{p.total} done
+                      </span>
+                      <span>{p.pct}%</span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${p.pct}%`,
+                          backgroundColor: p.color,
+                        }}
+                      />
+                    </div>
+                  </div>
                 </Link>
               ))}
             </div>
@@ -214,17 +291,137 @@ export default async function WorkspaceDashboardPage({
         </CardContent>
       </Card>
 
-      {/* Overdue + Activity */}
+      {/* Analytics Row: Priority Breakdown + Team Workload */}
       <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BarChart3 className="h-4 w-4 text-primary" />
+              Priority Distribution
+            </CardTitle>
+            <CardDescription>Tasks grouped by urgency level.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {(["URGENT", "HIGH", "MEDIUM", "LOW", "NONE"] as PriorityValue[]).map(
+              (key) => {
+                const count = priorityCounts[key];
+                const pct =
+                  totalTasks > 0 ? Math.round((count / totalTasks) * 100) : 0;
+                const meta = PRIORITY_META[key];
+                return (
+                  <div key={key} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="flex items-center gap-2 font-medium">
+                        <span className={cn("h-2 w-2 rounded-full", meta.dotClass)} />
+                        {meta.label}
+                      </span>
+                      <span className="text-muted-foreground">
+                        {count} ({pct}%)
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className={cn("h-full rounded-full", meta.dotClass)}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              }
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-primary" />
+              Team Workload
+            </CardTitle>
+            <CardDescription>Open tasks assigned per teammate.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {memberWorkload.map((item) => (
+              <div
+                key={item.user.id}
+                className="flex items-center justify-between gap-3 text-sm"
+              >
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <Avatar className="h-7 w-7">
+                    {item.user.image && (
+                      <AvatarImage
+                        src={item.user.image}
+                        alt={item.user.name || item.user.email}
+                      />
+                    )}
+                    <AvatarFallback className="text-[10px]">
+                      {getInitials(item.user.name, item.user.email)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="truncate font-medium">
+                    {item.user.name || item.user.email}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  {item.overdueCount > 0 && (
+                    <Badge variant="destructive" className="text-[10px]">
+                      {item.overdueCount} overdue
+                    </Badge>
+                  )}
+                  <Badge variant="secondary">{item.openCount} open</Badge>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* My Tasks + Overdue + Activity */}
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <UserCheck className="h-4 w-4 text-primary" />
+              Assigned to Me
+            </CardTitle>
+            <CardDescription>Your open tasks across projects.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {myOpenTasks.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                You have no open assigned tasks.
+              </p>
+            ) : (
+              <div className="divide-y">
+                {myOpenTasks.map((task) => (
+                  <Link
+                    key={task.id}
+                    href={`/${ctx.workspace.slug}/projects/${task.project.id}?task=${task.id}`}
+                    className="block py-2.5 text-sm hover:underline"
+                  >
+                    <p className="truncate font-medium">
+                      <span className="mr-1.5 font-mono text-xs text-muted-foreground">
+                        {task.project.key}-{task.number}
+                      </span>
+                      {task.title}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {task.project.name} · {task.column.name}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-destructive" />
               Overdue Tasks
             </CardTitle>
-            <CardDescription>
-              Open tasks past their due date.
-            </CardDescription>
+            <CardDescription>Open tasks past their due date.</CardDescription>
           </CardHeader>
           <CardContent>
             {overdueTasks.length === 0 ? (
@@ -236,8 +433,8 @@ export default async function WorkspaceDashboardPage({
                 {overdueTasks.map((task) => (
                   <Link
                     key={task.id}
-                    href={`/${ctx.workspace.slug}/projects/${task.project.id}`}
-                    className="flex items-center justify-between gap-3 py-2.5 text-sm hover:underline"
+                    href={`/${ctx.workspace.slug}/projects/${task.project.id}?task=${task.id}`}
+                    className="flex items-center justify-between gap-2 py-2.5 text-sm hover:underline"
                   >
                     <div className="min-w-0">
                       <p className="truncate font-medium">
@@ -267,7 +464,7 @@ export default async function WorkspaceDashboardPage({
               <ActivityIcon className="h-4 w-4 text-primary" />
               Recent Activity
             </CardTitle>
-            <CardDescription>Latest updates across your workspace.</CardDescription>
+            <CardDescription>Latest workspace updates.</CardDescription>
           </CardHeader>
           <CardContent>
             {activities.length === 0 ? (

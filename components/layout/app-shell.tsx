@@ -9,6 +9,7 @@ import {
   LogOut,
   Menu,
   Settings,
+  UserCog,
   X,
 } from "lucide-react";
 import { logoutAction } from "@/actions/auth";
@@ -24,6 +25,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import {
+  CommandPalette,
+  CommandTaskItem,
+} from "@/components/layout/command-palette";
+import {
+  NotificationItem,
+  NotificationsPopover,
+} from "@/components/layout/notifications-popover";
+import { ProfileDialog } from "@/components/layout/profile-dialog";
+import { ShortcutsDialog } from "@/components/layout/shortcuts-dialog";
 import {
   WorkspaceNavItem,
   WorkspaceSwitcher,
@@ -43,10 +54,13 @@ interface AppShellProps {
     name: string | null;
     email: string;
     image: string | null;
+    hasPassword: boolean;
   };
   currentWorkspace: WorkspaceNavItem;
   workspaces: WorkspaceNavItem[];
   projects: ProjectNavItem[];
+  quickTasks: CommandTaskItem[];
+  notifications: NotificationItem[];
   children: React.ReactNode;
 }
 
@@ -55,10 +69,13 @@ export function AppShell({
   currentWorkspace,
   workspaces,
   projects,
+  quickTasks,
+  notifications,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const [profileOpen, setProfileOpen] = React.useState(false);
 
   const canManage =
     currentWorkspace.role === "OWNER" || currentWorkspace.role === "ADMIN";
@@ -89,6 +106,12 @@ export function AppShell({
       <WorkspaceSwitcher
         currentWorkspace={currentWorkspace}
         workspaces={workspaces}
+      />
+
+      <CommandPalette
+        workspaceSlug={currentWorkspace.slug}
+        projects={projects}
+        tasks={quickTasks}
       />
 
       <nav className="flex-1 space-y-6 overflow-y-auto">
@@ -198,6 +221,10 @@ export function AppShell({
                 Signed in as {user.name || user.email}
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem onClick={() => setProfileOpen(true)}>
+                <UserCog className="h-4 w-4" />
+                <span>Account settings</span>
+              </DropdownMenuItem>
               <DropdownMenuItem
                 onClick={() => logoutAction()}
                 className="text-destructive focus:text-destructive"
@@ -208,7 +235,14 @@ export function AppShell({
             </DropdownMenuContent>
           </DropdownMenu>
 
-          <ThemeToggle />
+          <div className="flex items-center gap-0.5">
+            <NotificationsPopover
+              workspaceSlug={currentWorkspace.slug}
+              items={notifications}
+            />
+            <ShortcutsDialog />
+            <ThemeToggle />
+          </div>
         </div>
       </div>
     </div>
@@ -249,11 +283,23 @@ export function AppShell({
             <FolderKanban className="h-4 w-4 text-primary" />
             <span>{currentWorkspace.name}</span>
           </div>
-          <ThemeToggle />
+          <div className="flex items-center gap-1">
+            <NotificationsPopover
+              workspaceSlug={currentWorkspace.slug}
+              items={notifications}
+            />
+            <ThemeToggle />
+          </div>
         </header>
 
         <main className="flex-1 overflow-x-hidden p-4 sm:p-6">{children}</main>
       </div>
+
+      <ProfileDialog
+        open={profileOpen}
+        onOpenChange={setProfileOpen}
+        user={user}
+      />
     </div>
   );
 }

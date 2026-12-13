@@ -26,6 +26,7 @@ if (process.env.AUTH_GITHUB_ID && process.env.AUTH_GITHUB_SECRET) {
 
 export const authConfig = {
   providers,
+  trustHost: true,
   session: { strategy: "jwt" },
   pages: {
     signIn: "/login",

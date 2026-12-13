@@ -6,6 +6,8 @@ import { db } from "@/lib/db";
 import { requireWorkspaceRole } from "@/lib/auth-guard";
 import { logActivity } from "@/lib/activity";
 import {
+  bulkDeleteTasksSchema,
+  bulkUpdateTasksSchema,
   createTaskSchema,
   moveTaskSchema,
   updateTaskSchema,
@@ -61,6 +63,7 @@ export async function createTaskAction(
           title: parsed.data.title,
           description: parsed.data.description,
           priority: parsed.data.priority,
+          estimate: parsed.data.estimate ?? null,
           assigneeId: parsed.data.assigneeId ?? null,
           dueDate: parsed.data.dueDate ? new Date(parsed.data.dueDate) : null,
           labels: parsed.data.labelIds?.length
@@ -120,6 +123,8 @@ export async function updateTaskAction(
         title: parsed.data.title,
         description: parsed.data.description,
         priority: parsed.data.priority,
+        estimate:
+          parsed.data.estimate === undefined ? undefined : parsed.data.estimate,
         assigneeId:
           parsed.data.assigneeId === undefined ? undefined : parsed.data.assigneeId,
         columnId: parsed.data.columnId,
@@ -268,6 +273,180 @@ export async function deleteTaskAction(
     revalidatePath(`/${workspace.slug}`);
     revalidatePath(`/${workspace.slug}/projects/${task.project.id}`);
     return ok();
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function duplicateTaskAction(
+  taskId: string
+): Promise<ActionResult<{ id: string; number: number }>> {
+  const parsed = z.string().cuid().safeParse(taskId);
+  if (!parsed.success) return fail("Invalid task ID");
+
+  try {
+    const source = await db.task.findUnique({
+      where: { id: parsed.data },
+      include: {
+        project: { select: { id: true, key: true, workspaceId: true } },
+        labels: { select: { id: true } },
+        subtasks: { orderBy: { order: "asc" } },
+      },
+    });
+    if (!source) return fail("Task not found.");
+
+    const { user, workspace } = await requireWorkspaceRole(
+      source.project.workspaceId,
+      ["OWNER", "ADMIN", "MEMBER"]
+    );
+
+    const duplicated = await db.$transaction(async (tx) => {
+      const [maxNum, maxOrder] = await Promise.all([
+        tx.task.aggregate({
+          where: { projectId: source.project.id },
+          _max: { number: true },
+        }),
+        tx.task.aggregate({
+          where: { columnId: source.columnId },
+          _max: { order: true },
+        }),
+      ]);
+
+      return tx.task.create({
+        data: {
+          projectId: source.project.id,
+          columnId: source.columnId,
+          creatorId: user.id,
+          assigneeId: source.assigneeId,
+          number: (maxNum._max.number ?? 0) + 1,
+          order: (maxOrder._max.order ?? -1) + 1,
+          title: `Copy of ${source.title}`.slice(0, 160),
+          description: source.description,
+          priority: source.priority,
+          estimate: source.estimate,
+          dueDate: source.dueDate,
+          labels: source.labels.length
+            ? { connect: source.labels.map((l) => ({ id: l.id })) }
+            : undefined,
+          subtasks: source.subtasks.length
+            ? {
+                createMany: {
+                  data: source.subtasks.map((s, idx) => ({
+                    title: s.title,
+                    completed: false,
+                    order: idx,
+                  })),
+                },
+              }
+            : undefined,
+        },
+      });
+    });
+
+    await logActivity({
+      type: "TASK_CREATED",
+      workspaceId: workspace.id,
+      projectId: source.project.id,
+      taskId: duplicated.id,
+      actorId: user.id,
+      metadata: {
+        title: duplicated.title,
+        key: `${source.project.key}-${duplicated.number}`,
+      },
+    });
+
+    revalidatePath(`/${workspace.slug}`);
+    revalidatePath(`/${workspace.slug}/projects/${source.project.id}`);
+    return ok({ id: duplicated.id, number: duplicated.number });
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function bulkUpdateTasksAction(
+  input: unknown
+): Promise<ActionResult<{ count: number }>> {
+  const parsed = bulkUpdateTasksSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid bulk update");
+  }
+
+  try {
+    const project = await db.project.findUnique({
+      where: { id: parsed.data.projectId },
+      select: { id: true, workspaceId: true },
+    });
+    if (!project) return fail("Project not found.");
+
+    const { workspace } = await requireWorkspaceRole(project.workspaceId, [
+      "OWNER",
+      "ADMIN",
+      "MEMBER",
+    ]);
+
+    if (parsed.data.columnId) {
+      const col = await db.column.findUnique({
+        where: { id: parsed.data.columnId, projectId: project.id },
+      });
+      if (!col) return fail("Target column not found.");
+    }
+
+    const result = await db.task.updateMany({
+      where: {
+        id: { in: parsed.data.taskIds },
+        projectId: project.id,
+      },
+      data: {
+        ...(parsed.data.columnId !== undefined
+          ? { columnId: parsed.data.columnId }
+          : {}),
+        ...(parsed.data.priority !== undefined
+          ? { priority: parsed.data.priority }
+          : {}),
+        ...(parsed.data.assigneeId !== undefined
+          ? { assigneeId: parsed.data.assigneeId }
+          : {}),
+      },
+    });
+
+    revalidatePath(`/${workspace.slug}`);
+    revalidatePath(`/${workspace.slug}/projects/${project.id}`);
+    return ok({ count: result.count });
+  } catch (error) {
+    return fail(error);
+  }
+}
+
+export async function bulkDeleteTasksAction(
+  input: unknown
+): Promise<ActionResult<{ count: number }>> {
+  const parsed = bulkDeleteTasksSchema.safeParse(input);
+  if (!parsed.success) {
+    return fail(parsed.error.issues[0]?.message ?? "Invalid bulk delete");
+  }
+
+  try {
+    const project = await db.project.findUnique({
+      where: { id: parsed.data.projectId },
+      select: { id: true, workspaceId: true },
+    });
+    if (!project) return fail("Project not found.");
+
+    const { workspace } = await requireWorkspaceRole(project.workspaceId, [
+      "OWNER",
+      "ADMIN",
+    ]);
+
+    const result = await db.task.deleteMany({
+      where: {
+        id: { in: parsed.data.taskIds },
+        projectId: project.id,
+      },
+    });
+
+    revalidatePath(`/${workspace.slug}`);
+    revalidatePath(`/${workspace.slug}/projects/${project.id}`);
+    return ok({ count: result.count });
   } catch (error) {
     return fail(error);
   }

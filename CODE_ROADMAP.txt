@@ -1,0 +1,189 @@
+================================================================================
+TASKFLOW — COMPLETE CODEBASE ROADMAP & ARCHITECTURE GUIDE
+================================================================================
+
+1. PROJECT OVERVIEW
+-------------------
+TaskFlow is a multi-tenant SaaS Project & Task Manager (Trello/Linear-lite)
+built with:
+  - Next.js 16 (App Router, Server Components, Server Actions, Middleware)
+  - TypeScript (strict mode)
+  - Tailwind CSS v4 + shadcn/ui (Radix UI primitives) + dark mode (next-themes)
+  - PostgreSQL + Prisma ORM v6 (Neon / Supabase / local Postgres)
+  - Auth.js v5 (Google OAuth, GitHub OAuth, Email/Password with bcryptjs)
+  - dnd-kit (accessible pointer + keyboard drag-and-drop)
+  - Zod (runtime input validation on every mutation)
+
+
+2. HIGH-LEVEL REQUEST & DATA FLOW
+---------------------------------
+Every interaction in TaskFlow follows one strict, secure lifecycle:
+
+  [Browser / Client UI]
+          |
+          v
+  (1) middleware.ts
+      - Protects all routes except /login, /register, /api/auth/*, /invite/*
+      - Redirects unauthenticated users to /login?callbackUrl=...
+          |
+          v
+  (2) Server Component (app/**/page.tsx, layout.tsx)
+      - Calls requireUser() / requireWorkspaceBySlug() from lib/auth-guard.ts
+      - Queries PostgreSQL via Prisma (lib/db.ts)
+      - Passes serialized props down to Client Components
+          |
+          v
+  (3) Client Component (components/**)
+      - Optimistic UI updates (e.g., Kanban drag-and-drop, subtask toggles)
+      - Calls Server Actions in /actions/*.ts
+          |
+          v
+  (4) Server Action (actions/*.ts)
+      - Step A: Validate input with Zod (lib/validators.ts)
+      - Step B: Check user auth + workspace role via requireWorkspaceRole()
+      - Step C: Execute Prisma query / $transaction
+      - Step D: Record audit trail in Activity table (lib/activity.ts)
+      - Step E: Call revalidatePath() and return ActionResult<T>
+
+
+3. DIRECTORY & FILE-BY-FILE MAP
+-------------------------------
+
+  /prisma
+    schema.prisma           -> Full relational PostgreSQL schema & enums
+    seed.ts                 -> Idempotent demo seed (users, workspace, tasks, subtasks)
+
+  /lib
+    db.ts                   -> Global singleton PrismaClient
+    auth.config.ts          -> Edge-safe NextAuth v5 config (OAuth + JWT callbacks)
+    auth.ts                 -> Full NextAuth v5 config (PrismaAdapter + Credentials)
+    auth-guard.ts           -> Server-side RBAC helpers: requireUser, requireWorkspaceRole, requireWorkspaceBySlug
+    validators.ts           -> All Zod input schemas for every form and Server Action
+    action-result.ts        -> Uniform ActionResult<T> response helper: ok(), fail()
+    activity.ts             -> logActivity() audit logger for workspace & task timelines
+    board-types.ts          -> Shared TypeScript types & PRIORITY_META badge configuration
+    utils.ts                -> cn() class helper, slugify(), getInitials()
+
+  /actions (All mutations live here — no client direct DB access)
+    auth.ts                 -> registerAction, loginAction, logoutAction, updateProfileAction, changePasswordAction
+    workspace.ts            -> createWorkspaceAction, updateWorkspaceAction, deleteWorkspaceAction, createLabelAction, deleteLabelAction
+    member.ts               -> inviteMemberAction, revokeInviteAction, acceptInviteAction, updateMemberRoleAction, removeMemberAction
+    project.ts              -> createProjectAction, updateProjectAction, deleteProjectAction
+    column.ts               -> createColumnAction, updateColumnAction, deleteColumnAction, reorderColumnsAction
+    task.ts                 -> createTaskAction, updateTaskAction, moveTaskAction, deleteTaskAction, duplicateTaskAction, bulkUpdateTasksAction, bulkDeleteTasksAction
+    subtask.ts              -> createSubtaskAction, toggleSubtaskAction, deleteSubtaskAction
+    comment.ts              -> createCommentAction, deleteCommentAction
+
+  /app
+    layout.tsx              -> Root HTML layout, fonts, ThemeProvider, Sonner Toaster
+    globals.css             -> Tailwind v4 CSS variables (light & dark themes)
+    middleware.ts           -> Auth route protection
+    /api/auth/[...nextauth]/route.ts -> Auth.js HTTP handlers
+    /(auth)
+      login/page.tsx        -> Sign in screen
+      register/page.tsx     -> Sign up screen
+    /invite/[token]/page.tsx -> Accept workspace invite token link
+    /(dashboard)
+      page.tsx              -> Redirects to active workspace or shows OnboardingWorkspace
+      /[slug]
+        layout.tsx          -> Loads user, workspaces, projects, quickTasks, notifications -> AppShell
+        page.tsx            -> Analytics Dashboard (status counts, completion %, project health, priority breakdown, team workload, Assigned to Me, Overdue, Activity)
+        loading.tsx         -> Skeleton loading screen
+        error.tsx           -> Route error boundary
+        /settings/page.tsx  -> Workspace settings, team invites, RBAC role table, labels, danger zone
+        /projects/[projectId]
+          page.tsx          -> Project workspace loader (columns, tasks, subtasks, comments, activities)
+          loading.tsx       -> Kanban skeleton
+
+  /components
+    /ui                     -> Reusable shadcn/ui primitives (Button, Dialog, Select, Card, etc.)
+    /auth                   -> AuthForm (OAuth + email/password)
+    /layout
+      app-shell.tsx         -> Responsive sidebar + mobile drawer + header
+      workspace-switcher.tsx-> Switch or create workspaces
+      command-palette.tsx   -> Cmd+K / Ctrl+K quick search & navigation modal
+      notifications-popover.tsx -> Inbox bell (overdue & assigned open tasks)
+      shortcuts-dialog.tsx  -> "?" keyboard shortcuts cheat sheet
+      profile-dialog.tsx    -> Display name & password change modal
+      theme-toggle.tsx      -> Dark/light theme switch
+    /board
+      kanban-board.tsx      -> Main project workspace: Board/List/Calendar switcher, dnd-kit DndContext, CSV export, keyboard shortcuts, deep-link ?task= sync
+      board-column.tsx      -> Droppable/sortable Kanban column
+      task-card.tsx         -> Draggable card (key, priority, labels, due date, subtasks, comments, points)
+      list-view.tsx         -> Linear-style grouped table + bulk selection + floating Bulk Action Bar
+      calendar-view.tsx     -> Monthly due-date calendar grid + unscheduled tasks strip
+      filter-bar.tsx        -> Search + "My tasks" toggle + Assignee + Priority + Label filters
+    /task
+      task-detail-sheet.tsx -> Full task modal: title, markdown description, subtasks checklist, estimate, labels, copy link, duplicate, comments & activity tabs
+      markdown-renderer.tsx -> GitHub-Flavored Markdown renderer
+    /settings
+      workspace-settings.tsx-> Workspace management UI
+      project-dialog.tsx    -> New project modal
+      onboarding-workspace.tsx -> First-workspace creation screen
+      accept-invite-card.tsx-> Token invite confirmation UI
+
+
+4. DATABASE SCHEMA RELATIONSHIPS (ASCII)
+----------------------------------------
+
+  User 1---* Member *---1 Workspace
+   |                       |---* Invite
+   |                       |---* Label
+   |                       |---* Project
+   |                               |---* Column (TODO | IN_PROGRESS | DONE)
+   |                                       |---* Task (order, priority, estimate, dueDate)
+   |                                               |---* Subtask (completed, order)
+   |                                               |---* Comment
+   |                                               |---* Label (M:N)
+   |                                               |---* Activity
+   |---* Task (assignee / creator)
+   |---* Comment / Activity
+
+
+5. FEATURE ROADMAP (IMPLEMENTED PHASES)
+---------------------------------------
+  [Phase 1] Core Infrastructure & Auth
+    - Next.js App Router, strict TypeScript, Tailwind CSS v4, Prisma v6
+    - Auth.js v5 (Google, GitHub, Email/Password) + Middleware protection
+
+  [Phase 2] Multi-Tenancy, RBAC & Team Invites
+    - Workspaces, workspace switcher, onboarding
+    - Server-side RBAC (OWNER, ADMIN, MEMBER)
+    - 7-day token invite links, role updates, member removal
+
+  [Phase 3] Projects & Accessible Kanban Board
+    - Project CRUD with auto-seeded Todo / In Progress / Done columns
+    - dnd-kit drag-and-drop (cards & columns) with keyboard accessibility & optimistic UI
+    - Custom columns with ColumnCategory mapping
+
+  [Phase 4] Rich Tasks & Filtering
+    - Markdown descriptions (edit & preview), comments, labels, due dates
+    - Search + multi-filter bar (My tasks, Assignee, Priority, Label)
+
+  [Phase 5] Analytics Dashboard & Documentation
+    - Workspace overview, overdue tracking, activity feed, loading/error states
+    - Seed script, .env.example, README.md
+
+  [Phase 6] Advanced SaaS Capabilities
+    - Command Palette (Cmd+K / Ctrl+K)
+    - Project List View + Calendar View (Board | List | Calendar)
+    - Subtask checklists with progress bar + Story point estimates
+    - Task Activity timeline + Duplicate Task + ?task= URL deep links
+    - Bulk selection & Bulk Action Bar in List View
+    - CSV Export, Inbox Notifications Bell, Keyboard Shortcuts (?)
+    - Account Settings (name & password update)
+    - Dashboard analytics (completion %, project health, priority breakdown, team workload)
+
+
+6. HOW TO EXTEND THIS CODEBASE SAFELY
+-------------------------------------
+To add any new feature (e.g., Sprints, Attachments, or Webhooks):
+  1. Update prisma/schema.prisma -> run `npx prisma db push` & `npx prisma generate`.
+  2. Add Zod validation schema in lib/validators.ts.
+  3. Write Server Action in /actions/* calling requireWorkspaceRole() + logActivity().
+  4. Query serialized data in the Server Component page.tsx and pass to Client UI.
+  5. Verify with:
+       npx tsc --noEmit
+       npm run lint
+       npm run build
+================================================================================

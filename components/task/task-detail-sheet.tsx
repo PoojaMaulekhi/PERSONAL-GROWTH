@@ -1,11 +1,30 @@
 "use client";
 
 import * as React from "react";
-import { format } from "date-fns";
-import { Loader2, Send, Trash2 } from "lucide-react";
+import { format, formatDistanceToNow } from "date-fns";
+import {
+  Check,
+  CheckSquare,
+  Copy,
+  Link2,
+  Loader2,
+  Plus,
+  Send,
+  Square,
+  Trash2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { createCommentAction, deleteCommentAction } from "@/actions/comment";
-import { deleteTaskAction, updateTaskAction } from "@/actions/task";
+import {
+  createSubtaskAction,
+  deleteSubtaskAction,
+  toggleSubtaskAction,
+} from "@/actions/subtask";
+import {
+  deleteTaskAction,
+  duplicateTaskAction,
+  updateTaskAction,
+} from "@/actions/task";
 import {
   BoardColumn,
   BoardLabel,
@@ -44,8 +63,29 @@ interface TaskDetailSheetProps {
   currentUserId: string;
   canDeleteAny: boolean;
   onClose: () => void;
+  onOpenTask: (taskId: string) => void;
   onTaskUpdated: (updated: BoardTask) => void;
   onTaskDeleted: (taskId: string) => void;
+}
+
+const ESTIMATE_POINTS = [0, 1, 2, 3, 5, 8, 13];
+
+function formatTaskActivity(
+  type: string,
+  metadata: Record<string, unknown> | null
+) {
+  switch (type) {
+    case "TASK_CREATED":
+      return "created this task";
+    case "TASK_UPDATED":
+      return "updated task details";
+    case "TASK_MOVED":
+      return `moved from ${String(metadata?.fromColumn ?? "")} to ${String(metadata?.toColumn ?? "")}`;
+    case "COMMENT_ADDED":
+      return "added a comment";
+    default:
+      return "updated this task";
+  }
 }
 
 export function TaskDetailSheet({
@@ -57,6 +97,7 @@ export function TaskDetailSheet({
   currentUserId,
   canDeleteAny,
   onClose,
+  onOpenTask,
   onTaskUpdated,
   onTaskDeleted,
 }: TaskDetailSheetProps) {
@@ -65,18 +106,31 @@ export function TaskDetailSheet({
   const [previewDesc, setPreviewDesc] = React.useState(
     Boolean(task?.description)
   );
+  const [subtaskTitle, setSubtaskTitle] = React.useState("");
+  const [addingSubtask, setAddingSubtask] = React.useState(false);
   const [commentText, setCommentText] = React.useState("");
+  const [activeTab, setActiveTab] = React.useState<"comments" | "activity">(
+    "comments"
+  );
+  const [copiedLink, setCopiedLink] = React.useState(false);
+  const [duplicating, setDuplicating] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [commenting, setCommenting] = React.useState(false);
 
   if (!task) return null;
 
   const activeTask = task;
+  const completedSubtasks = activeTask.subtasks.filter((s) => s.completed).length;
+  const subtaskPct =
+    activeTask.subtasks.length > 0
+      ? Math.round((completedSubtasks / activeTask.subtasks.length) * 100)
+      : 0;
 
   async function savePatch(patch: {
     title?: string;
     description?: string | null;
     priority?: PriorityValue;
+    estimate?: number | null;
     assigneeId?: string | null;
     columnId?: string;
     dueDate?: string | null;
@@ -108,6 +162,8 @@ export function TaskDetailSheet({
         description:
           patch.description === undefined ? activeTask.description : patch.description,
         priority: patch.priority ?? activeTask.priority,
+        estimate:
+          patch.estimate === undefined ? activeTask.estimate : patch.estimate,
         assigneeId:
           patch.assigneeId === undefined ? activeTask.assigneeId : patch.assigneeId,
         assignee: nextAssignee,
@@ -127,6 +183,60 @@ export function TaskDetailSheet({
       ? activeTask.labels.filter((l) => l.id !== labelId).map((l) => l.id)
       : [...activeTask.labels.map((l) => l.id), labelId];
     savePatch({ labelIds: nextIds });
+  }
+
+  async function handleAddSubtask(e: React.FormEvent) {
+    e.preventDefault();
+    if (!subtaskTitle.trim()) return;
+    setAddingSubtask(true);
+    try {
+      const res = await createSubtaskAction({
+        taskId: activeTask.id,
+        title: subtaskTitle,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      setSubtaskTitle("");
+      onTaskUpdated({
+        ...activeTask,
+        subtasks: [...activeTask.subtasks, res.data],
+      });
+    } finally {
+      setAddingSubtask(false);
+    }
+  }
+
+  async function handleToggleSubtask(subtaskId: string, nextCompleted: boolean) {
+    const prevSubtasks = activeTask.subtasks;
+    onTaskUpdated({
+      ...activeTask,
+      subtasks: activeTask.subtasks.map((s) =>
+        s.id === subtaskId ? { ...s, completed: nextCompleted } : s
+      ),
+    });
+
+    const res = await toggleSubtaskAction({
+      subtaskId,
+      completed: nextCompleted,
+    });
+    if (!res.ok) {
+      onTaskUpdated({ ...activeTask, subtasks: prevSubtasks });
+      toast.error(res.error);
+    }
+  }
+
+  async function handleDeleteSubtask(subtaskId: string) {
+    const res = await deleteSubtaskAction(subtaskId);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    onTaskUpdated({
+      ...activeTask,
+      subtasks: activeTask.subtasks.filter((s) => s.id !== subtaskId),
+    });
   }
 
   async function handleAddComment(e: React.FormEvent) {
@@ -176,6 +286,32 @@ export function TaskDetailSheet({
     onClose();
   }
 
+  async function handleCopyLink() {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("task", activeTask.id);
+    await navigator.clipboard.writeText(url.toString());
+    setCopiedLink(true);
+    toast.success("Task link copied");
+    setTimeout(() => setCopiedLink(false), 2000);
+  }
+
+  async function handleDuplicateTask() {
+    setDuplicating(true);
+    try {
+      const res = await duplicateTaskAction(activeTask.id);
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(`Duplicated as ${projectKey}-${res.data.number}`);
+      onTaskUpdated(activeTask);
+      onOpenTask(res.data.id);
+    } finally {
+      setDuplicating(false);
+    }
+  }
+
   const canDeleteTask = canDeleteAny || activeTask.creatorId === currentUserId;
   const dueDateValue = activeTask.dueDate
     ? activeTask.dueDate.slice(0, 10)
@@ -189,18 +325,47 @@ export function TaskDetailSheet({
             <span className="font-mono text-xs text-muted-foreground">
               {projectKey}-{activeTask.number}
             </span>
-            {canDeleteTask && (
+            <div className="flex items-center gap-1">
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="text-destructive hover:text-destructive"
-                onClick={handleDeleteTask}
+                onClick={handleCopyLink}
               >
-                <Trash2 className="h-4 w-4" />
-                Delete
+                {copiedLink ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5" />
+                )}
+                Copy link
               </Button>
-            )}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={duplicating}
+                onClick={handleDuplicateTask}
+              >
+                {duplicating ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                Duplicate
+              </Button>
+              {canDeleteTask && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="text-destructive hover:text-destructive"
+                  onClick={handleDeleteTask}
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Delete
+                </Button>
+              )}
+            </div>
           </div>
           <DialogTitle className="sr-only">
             {projectKey}-{activeTask.number} {activeTask.title}
@@ -219,7 +384,7 @@ export function TaskDetailSheet({
         </DialogHeader>
 
         <div className="grid gap-6 md:grid-cols-3">
-          {/* Main column: Description + Comments */}
+          {/* Main column: Description, Subtasks, Comments & Activity */}
           <div className="space-y-5 md:col-span-2">
             <div className="space-y-2">
               <div className="flex items-center justify-between">
@@ -247,7 +412,7 @@ export function TaskDetailSheet({
               {previewDesc ? (
                 <div
                   onClick={() => setPreviewDesc(false)}
-                  className="min-h-[100px] cursor-pointer rounded-md border bg-muted/20 p-3"
+                  className="min-h-[90px] cursor-pointer rounded-md border bg-muted/20 p-3"
                 >
                   {description.trim() ? (
                     <MarkdownRenderer content={description} />
@@ -285,63 +450,208 @@ export function TaskDetailSheet({
 
             <Separator />
 
-            {/* Comments */}
+            {/* Subtasks Checklist */}
             <div className="space-y-3">
-              <Label>Comments ({activeTask.comments.length})</Label>
+              <div className="flex items-center justify-between">
+                <Label>
+                  Subtasks ({completedSubtasks}/{activeTask.subtasks.length})
+                </Label>
+                {activeTask.subtasks.length > 0 && (
+                  <span className="text-xs text-muted-foreground">
+                    {subtaskPct}%
+                  </span>
+                )}
+              </div>
 
-              <div className="space-y-3">
-                {activeTask.comments.map((comment) => (
-                  <div key={comment.id} className="rounded-md border p-3 text-sm">
-                    <div className="mb-1.5 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Avatar className="h-6 w-6">
-                          {comment.author.image && (
-                            <AvatarImage
-                              src={comment.author.image}
-                              alt={comment.author.name || comment.author.email}
-                            />
-                          )}
-                          <AvatarFallback className="text-[10px]">
-                            {getInitials(comment.author.name, comment.author.email)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span className="font-medium">
-                          {comment.author.name || comment.author.email}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {format(new Date(comment.createdAt), "MMM d, h:mm a")}
-                        </span>
-                      </div>
-                      {(comment.author.id === currentUserId || canDeleteAny) && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteComment(comment.id)}
-                          className="text-xs text-muted-foreground hover:text-destructive cursor-pointer"
-                          aria-label="Delete comment"
-                        >
-                          Delete
-                        </button>
+              {activeTask.subtasks.length > 0 && (
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full bg-primary transition-all"
+                    style={{ width: `${subtaskPct}%` }}
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                {activeTask.subtasks.map((subtask) => (
+                  <div
+                    key={subtask.id}
+                    className="group flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-sm"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleToggleSubtask(subtask.id, !subtask.completed)
+                      }
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
+                    >
+                      {subtask.completed ? (
+                        <CheckSquare className="h-4 w-4 shrink-0 text-primary" />
+                      ) : (
+                        <Square className="h-4 w-4 shrink-0 text-muted-foreground" />
                       )}
-                    </div>
-                    <MarkdownRenderer content={comment.content} />
+                      <span
+                        className={cn(
+                          "truncate",
+                          subtask.completed && "text-muted-foreground line-through"
+                        )}
+                      >
+                        {subtask.title}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSubtask(subtask.id)}
+                      className="opacity-0 group-hover:opacity-100 text-xs text-muted-foreground hover:text-destructive cursor-pointer"
+                      aria-label={`Delete subtask ${subtask.title}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
                 ))}
               </div>
 
-              <form onSubmit={handleAddComment} className="flex gap-2">
+              <form onSubmit={handleAddSubtask} className="flex gap-2">
                 <Input
-                  value={commentText}
-                  onChange={(e) => setCommentText(e.target.value)}
-                  placeholder="Write a comment..."
+                  value={subtaskTitle}
+                  onChange={(e) => setSubtaskTitle(e.target.value)}
+                  placeholder="Add a subtask..."
+                  className="h-8 text-sm"
                 />
-                <Button type="submit" size="icon" disabled={commenting} aria-label="Post comment">
-                  {commenting ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Send className="h-4 w-4" />
-                  )}
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="outline"
+                  disabled={addingSubtask}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add
                 </Button>
               </form>
+            </div>
+
+            <Separator />
+
+            {/* Comments & Activity Tabs */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-2 border-b pb-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={activeTab === "comments" ? "secondary" : "ghost"}
+                  onClick={() => setActiveTab("comments")}
+                >
+                  Comments ({activeTask.comments.length})
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={activeTab === "activity" ? "secondary" : "ghost"}
+                  onClick={() => setActiveTab("activity")}
+                >
+                  Activity ({activeTask.activities.length})
+                </Button>
+              </div>
+
+              {activeTab === "comments" ? (
+                <>
+                  <div className="space-y-3">
+                    {activeTask.comments.map((comment) => (
+                      <div key={comment.id} className="rounded-md border p-3 text-sm">
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <Avatar className="h-6 w-6">
+                              {comment.author.image && (
+                                <AvatarImage
+                                  src={comment.author.image}
+                                  alt={comment.author.name || comment.author.email}
+                                />
+                              )}
+                              <AvatarFallback className="text-[10px]">
+                                {getInitials(comment.author.name, comment.author.email)}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="font-medium">
+                              {comment.author.name || comment.author.email}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {format(new Date(comment.createdAt), "MMM d, h:mm a")}
+                            </span>
+                          </div>
+                          {(comment.author.id === currentUserId || canDeleteAny) && (
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteComment(comment.id)}
+                              className="text-xs text-muted-foreground hover:text-destructive cursor-pointer"
+                              aria-label="Delete comment"
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </div>
+                        <MarkdownRenderer content={comment.content} />
+                      </div>
+                    ))}
+                  </div>
+
+                  <form onSubmit={handleAddComment} className="flex gap-2">
+                    <Input
+                      value={commentText}
+                      onChange={(e) => setCommentText(e.target.value)}
+                      placeholder="Write a comment..."
+                    />
+                    <Button
+                      type="submit"
+                      size="icon"
+                      disabled={commenting}
+                      aria-label="Post comment"
+                    >
+                      {commenting ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Send className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </form>
+                </>
+              ) : (
+                <div className="space-y-2.5">
+                  {activeTask.activities.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      No recorded activity yet.
+                    </p>
+                  ) : (
+                    activeTask.activities.map((item) => (
+                      <div key={item.id} className="flex items-start gap-2.5 text-xs">
+                        <Avatar className="h-5 w-5">
+                          {item.actor.image && (
+                            <AvatarImage
+                              src={item.actor.image}
+                              alt={item.actor.name || item.actor.email}
+                            />
+                          )}
+                          <AvatarFallback className="text-[9px]">
+                            {getInitials(item.actor.name, item.actor.email)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div>
+                          <p>
+                            <span className="font-medium">
+                              {item.actor.name || item.actor.email}
+                            </span>{" "}
+                            {formatTaskActivity(item.type, item.metadata)}
+                          </p>
+                          <p className="text-[11px] text-muted-foreground">
+                            {formatDistanceToNow(new Date(item.createdAt), {
+                              addSuffix: true,
+                            })}
+                          </p>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -408,6 +718,30 @@ export function TaskDetailSheet({
             </div>
 
             <div className="space-y-1.5">
+              <Label>Estimate (points)</Label>
+              <Select
+                value={
+                  activeTask.estimate === null ? "NONE" : String(activeTask.estimate)
+                }
+                onValueChange={(v) =>
+                  savePatch({ estimate: v === "NONE" ? null : Number(v) })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="NONE">Unestimated</SelectItem>
+                  {ESTIMATE_POINTS.map((pt) => (
+                    <SelectItem key={pt} value={String(pt)}>
+                      {pt} {pt === 1 ? "point" : "points"}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1.5">
               <Label htmlFor="task-due-date">Due date</Label>
               <Input
                 id="task-due-date"
@@ -415,7 +749,9 @@ export function TaskDetailSheet({
                 value={dueDateValue}
                 onChange={(e) =>
                   savePatch({
-                    dueDate: e.target.value ? new Date(e.target.value).toISOString() : null,
+                    dueDate: e.target.value
+                      ? new Date(e.target.value).toISOString()
+                      : null,
                   })
                 }
               />

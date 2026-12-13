@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   DndContext,
   DragEndEvent,
@@ -20,7 +20,15 @@ import {
   horizontalListSortingStrategy,
   sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
-import { Loader2, Plus } from "lucide-react";
+import {
+  CalendarDays,
+  Download,
+  Kanban,
+  List,
+  Loader2,
+  Plus,
+  Settings2,
+} from "lucide-react";
 import { toast } from "sonner";
 import {
   createColumnAction,
@@ -28,6 +36,7 @@ import {
   reorderColumnsAction,
   updateColumnAction,
 } from "@/actions/column";
+import { deleteProjectAction, updateProjectAction } from "@/actions/project";
 import { createTaskAction, moveTaskAction } from "@/actions/task";
 import {
   BoardColumn as BoardColumnType,
@@ -56,11 +65,24 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { BoardColumn } from "@/components/board/board-column";
+import { CalendarView } from "@/components/board/calendar-view";
 import { BoardFilters, FilterBar } from "@/components/board/filter-bar";
+import { ListView } from "@/components/board/list-view";
 import { TaskCard } from "@/components/board/task-card";
 import { TaskDetailSheet } from "@/components/task/task-detail-sheet";
 
+const PROJECT_COLORS = [
+  "#6366f1",
+  "#3b82f6",
+  "#10b981",
+  "#f59e0b",
+  "#ef4444",
+  "#ec4899",
+  "#8b5cf6",
+];
+
 interface KanbanBoardProps {
+  workspaceSlug: string;
   project: {
     id: string;
     name: string;
@@ -76,6 +98,7 @@ interface KanbanBoardProps {
 }
 
 export function KanbanBoard({
+  workspaceSlug,
   project,
   initialColumns,
   members,
@@ -84,6 +107,9 @@ export function KanbanBoard({
   currentRole,
 }: KanbanBoardProps) {
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
   const [columns, setColumns] = React.useState<BoardColumnType[]>(initialColumns);
   const [prevInitialColumns, setPrevInitialColumns] =
     React.useState<BoardColumnType[]>(initialColumns);
@@ -91,6 +117,10 @@ export function KanbanBoard({
     setPrevInitialColumns(initialColumns);
     setColumns(initialColumns);
   }
+
+  const [viewMode, setViewMode] = React.useState<"board" | "list" | "calendar">(
+    "board"
+  );
   const [filters, setFilters] = React.useState<BoardFilters>({
     search: "",
     assigneeId: "ALL",
@@ -99,7 +129,7 @@ export function KanbanBoard({
   });
 
   const [activeTask, setActiveTask] = React.useState<BoardTask | null>(null);
-  const [selectedTaskId, setSelectedTaskId] = React.useState<string | null>(null);
+  const selectedTaskId = searchParams.get("task");
 
   // Quick create task modal
   const [createTaskColId, setCreateTaskColId] = React.useState<string | null>(null);
@@ -115,6 +145,13 @@ export function KanbanBoard({
   const [colName, setColName] = React.useState("");
   const [colCategory, setColCategory] = React.useState<ColumnCategoryValue>("TODO");
   const [savingColumn, setSavingColumn] = React.useState(false);
+
+  // Project settings modal
+  const [projectModalOpen, setProjectModalOpen] = React.useState(false);
+  const [projName, setProjName] = React.useState(project.name);
+  const [projDesc, setProjDesc] = React.useState(project.description ?? "");
+  const [projColor, setProjColor] = React.useState(project.color);
+  const [savingProject, setSavingProject] = React.useState(false);
 
   const snapshotRef = React.useRef<BoardColumnType[]>(initialColumns);
   const dragSourceColRef = React.useRef<string | null>(null);
@@ -172,6 +209,19 @@ export function KanbanBoard({
     }
     return null;
   }, [columns, selectedTaskId]);
+
+  function openTaskDetail(taskId: string) {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("task", taskId);
+    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+  }
+
+  function closeTaskDetail() {
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("task");
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  }
 
   function findColumnByItemId(cols: BoardColumnType[], itemId: string) {
     const direct = cols.find((c) => c.id === itemId);
@@ -388,6 +438,40 @@ export function KanbanBoard({
     router.refresh();
   }
 
+  async function handleUpdateProject(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingProject(true);
+    try {
+      const res = await updateProjectAction({
+        projectId: project.id,
+        name: projName,
+        description: projDesc || null,
+        color: projColor,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success("Project updated");
+      setProjectModalOpen(false);
+      router.refresh();
+    } finally {
+      setSavingProject(false);
+    }
+  }
+
+  async function handleDeleteProject() {
+    if (!confirm(`Delete project "${project.name}" and all its tasks?`)) return;
+    const res = await deleteProjectAction(project.id);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success("Project deleted");
+    router.push(`/${workspaceSlug}`);
+    router.refresh();
+  }
+
   function handleTaskUpdated(updated: BoardTask) {
     setColumns((prev) => {
       const without = prev.map((c) => ({
@@ -411,7 +495,62 @@ export function KanbanBoard({
     router.refresh();
   }
 
-  const canManageColumns = currentRole === "OWNER" || currentRole === "ADMIN";
+  const canManage = currentRole === "OWNER" || currentRole === "ADMIN";
+
+  React.useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        target?.tagName === "INPUT" ||
+        target?.tagName === "TEXTAREA" ||
+        target?.isContentEditable;
+      if (isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (selectedTaskId || createTaskColId || columnModalOpen || projectModalOpen) {
+        return;
+      }
+
+      const key = e.key.toLowerCase();
+      if (key === "b") setViewMode("board");
+      else if (key === "l") setViewMode("list");
+      else if (key === "c") setViewMode("calendar");
+      else if (key === "n" && columns[0]) {
+        e.preventDefault();
+        setCreateTaskColId(columns[0].id);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedTaskId, createTaskColId, columnModalOpen, projectModalOpen, columns]);
+
+  function handleExportCsv() {
+    const escapeCsv = (val: string) => `"${val.replace(/"/g, '""')}"`;
+    const rows = [
+      ["Key", "Title", "Status", "Priority", "Assignee", "Estimate", "Due Date", "Labels"],
+    ];
+    for (const col of filteredColumns) {
+      for (const t of col.tasks) {
+        rows.push([
+          `${project.key}-${t.number}`,
+          t.title,
+          col.name,
+          t.priority,
+          t.assignee?.name || t.assignee?.email || "Unassigned",
+          t.estimate !== null ? String(t.estimate) : "",
+          t.dueDate ? t.dueDate.slice(0, 10) : "",
+          t.labels.map((l) => l.name).join("; "),
+        ]);
+      }
+    }
+    const csv = rows.map((r) => r.map(escapeCsv).join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${project.key.toLowerCase()}-tasks.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast.success("Exported tasks to CSV");
+  }
 
   return (
     <div className="flex h-full flex-col gap-4">
@@ -434,7 +573,67 @@ export function KanbanBoard({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-md border bg-muted/40 p-0.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={viewMode === "board" ? "secondary" : "ghost"}
+              className="h-7 px-2.5 text-xs"
+              onClick={() => setViewMode("board")}
+            >
+              <Kanban className="h-3.5 w-3.5" />
+              Board
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={viewMode === "list" ? "secondary" : "ghost"}
+              className="h-7 px-2.5 text-xs"
+              onClick={() => setViewMode("list")}
+            >
+              <List className="h-3.5 w-3.5" />
+              List
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={viewMode === "calendar" ? "secondary" : "ghost"}
+              className="h-7 px-2.5 text-xs"
+              onClick={() => setViewMode("calendar")}
+            >
+              <CalendarDays className="h-3.5 w-3.5" />
+              Calendar
+            </Button>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleExportCsv}
+            aria-label="Export tasks as CSV"
+          >
+            <Download className="h-4 w-4" />
+            Export
+          </Button>
+
+          {canManage && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setProjName(project.name);
+                setProjDesc(project.description ?? "");
+                setProjColor(project.color);
+                setProjectModalOpen(true);
+              }}
+              aria-label="Project settings"
+            >
+              <Settings2 className="h-4 w-4" />
+            </Button>
+          )}
+
           <Button variant="outline" size="sm" onClick={openNewColumnModal}>
             <Plus className="h-4 w-4" />
             Add column
@@ -450,56 +649,77 @@ export function KanbanBoard({
 
       <FilterBar
         filters={filters}
+        currentUserId={currentUserId}
         onChange={setFilters}
         members={members}
         labels={labels}
       />
 
-      {hasActiveFilters && (
-        <p className="text-xs text-muted-foreground">
-          Clear filters to reorder cards and columns via drag-and-drop.
-        </p>
+      {viewMode === "list" ? (
+        <ListView
+          projectId={project.id}
+          columns={filteredColumns}
+          members={members}
+          canBulkDelete={canManage}
+          projectKey={project.key}
+          onSelectTask={(t) => openTaskDetail(t.id)}
+          onAddTask={(colId) => setCreateTaskColId(colId)}
+        />
+      ) : viewMode === "calendar" ? (
+        <CalendarView
+          columns={filteredColumns}
+          projectKey={project.key}
+          onSelectTask={(t) => openTaskDetail(t.id)}
+        />
+      ) : (
+        <>
+          {hasActiveFilters && (
+            <p className="text-xs text-muted-foreground">
+              Clear filters to reorder cards and columns via drag-and-drop.
+            </p>
+          )}
+
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCorners}
+            onDragStart={handleDragStart}
+            onDragOver={handleDragOver}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={filteredColumns.map((c) => c.id)}
+              strategy={horizontalListSortingStrategy}
+            >
+              <div className="flex flex-1 gap-4 overflow-x-auto pb-4">
+                {filteredColumns.map((column) => (
+                  <BoardColumn
+                    key={column.id}
+                    column={column}
+                    projectKey={project.key}
+                    canManageColumns={canManage}
+                    isDragDisabled={hasActiveFilters}
+                    onAddTask={(colId) => setCreateTaskColId(colId)}
+                    onSelectTask={(t) => openTaskDetail(t.id)}
+                    onEditColumn={openEditColumnModal}
+                    onDeleteColumn={handleDeleteColumn}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+
+            <DragOverlay>
+              {activeTask ? (
+                <TaskCard
+                  task={activeTask}
+                  projectKey={project.key}
+                  isDoneColumn={false}
+                  isOverlay
+                />
+              ) : null}
+            </DragOverlay>
+          </DndContext>
+        </>
       )}
-
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCorners}
-        onDragStart={handleDragStart}
-        onDragOver={handleDragOver}
-        onDragEnd={handleDragEnd}
-      >
-        <SortableContext
-          items={filteredColumns.map((c) => c.id)}
-          strategy={horizontalListSortingStrategy}
-        >
-          <div className="flex flex-1 gap-4 overflow-x-auto pb-4">
-            {filteredColumns.map((column) => (
-              <BoardColumn
-                key={column.id}
-                column={column}
-                projectKey={project.key}
-                canManageColumns={canManageColumns}
-                isDragDisabled={hasActiveFilters}
-                onAddTask={(colId) => setCreateTaskColId(colId)}
-                onSelectTask={(t) => setSelectedTaskId(t.id)}
-                onEditColumn={openEditColumnModal}
-                onDeleteColumn={handleDeleteColumn}
-              />
-            ))}
-          </div>
-        </SortableContext>
-
-        <DragOverlay>
-          {activeTask ? (
-            <TaskCard
-              task={activeTask}
-              projectKey={project.key}
-              isDoneColumn={false}
-              isOverlay
-            />
-          ) : null}
-        </DragOverlay>
-      </DndContext>
 
       {/* Quick Create Task Dialog */}
       <Dialog
@@ -636,6 +856,78 @@ export function KanbanBoard({
         </DialogContent>
       </Dialog>
 
+      {/* Project Settings Dialog */}
+      <Dialog open={projectModalOpen} onOpenChange={setProjectModalOpen}>
+        <DialogContent>
+          <form onSubmit={handleUpdateProject} className="space-y-4">
+            <DialogHeader>
+              <DialogTitle>Project Settings</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-proj-name">Project name</Label>
+              <Input
+                id="edit-proj-name"
+                value={projName}
+                onChange={(e) => setProjName(e.target.value)}
+                required
+                minLength={2}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="edit-proj-desc">Description</Label>
+              <Textarea
+                id="edit-proj-desc"
+                rows={3}
+                value={projDesc}
+                onChange={(e) => setProjDesc(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Color</Label>
+              <div className="flex flex-wrap gap-2">
+                {PROJECT_COLORS.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => setProjColor(c)}
+                    className={`h-6 w-6 rounded-full cursor-pointer ${
+                      projColor === c
+                        ? "ring-2 ring-ring ring-offset-2 ring-offset-background"
+                        : ""
+                    }`}
+                    style={{ backgroundColor: c }}
+                    aria-label={`Select color ${c}`}
+                  />
+                ))}
+              </div>
+            </div>
+            <DialogFooter className="flex-col gap-2 sm:flex-row sm:justify-between">
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={handleDeleteProject}
+              >
+                Delete project
+              </Button>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setProjectModalOpen(false)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={savingProject}>
+                  {savingProject && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Save changes
+                </Button>
+              </div>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
       <TaskDetailSheet
         key={selectedTask?.id ?? "closed"}
         task={selectedTask}
@@ -644,8 +936,9 @@ export function KanbanBoard({
         members={members}
         labels={labels}
         currentUserId={currentUserId}
-        canDeleteAny={canManageColumns}
-        onClose={() => setSelectedTaskId(null)}
+        canDeleteAny={canManage}
+        onClose={closeTaskDetail}
+        onOpenTask={openTaskDetail}
         onTaskUpdated={handleTaskUpdated}
         onTaskDeleted={handleTaskDeleted}
       />

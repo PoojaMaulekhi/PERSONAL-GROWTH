@@ -2,10 +2,9 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { toast } from "sonner";
-import { Loader2, Layers } from "lucide-react";
+import { Loader2, Layers, Sparkles } from "lucide-react";
 import { loginAction, registerAction } from "@/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -29,34 +28,51 @@ interface AuthFormProps {
 }
 
 export function AuthForm({ mode, callbackUrl = "/", oauth }: AuthFormProps) {
-  const router = useRouter();
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [errorMsg, setErrorMsg] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
 
   const isRegister = mode === "register";
   const hasOAuth = oauth.google || oauth.github;
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitCredentials(nextEmail: string, nextPassword: string) {
+    setErrorMsg(null);
     setLoading(true);
     try {
       const res = isRegister
-        ? await registerAction({ name, email, password })
-        : await loginAction({ email, password });
+        ? await registerAction({ name, email: nextEmail, password: nextPassword })
+        : await loginAction({ email: nextEmail, password: nextPassword });
 
       if (!res.ok) {
+        setErrorMsg(res.error);
         toast.error(res.error);
         return;
       }
 
       toast.success(isRegister ? "Account created!" : "Welcome back!");
-      router.push(callbackUrl);
-      router.refresh();
+      window.location.assign(callbackUrl || "/");
+    } catch {
+      const msg = "Unable to reach the server. Refresh the page and try again.";
+      setErrorMsg(msg);
+      toast.error(msg);
     } finally {
       setLoading(false);
     }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await submitCredentials(email, password);
+  }
+
+  async function handleDemoLogin() {
+    const demoEmail = "alex@taskflow.dev";
+    const demoPass = "Password123!";
+    setEmail(demoEmail);
+    setPassword(demoPass);
+    await submitCredentials(demoEmail, demoPass);
   }
 
   async function handleOAuth(provider: "google" | "github") {
@@ -113,6 +129,15 @@ export function AuthForm({ mode, callbackUrl = "/", oauth }: AuthFormProps) {
           </>
         )}
 
+        {errorMsg && (
+          <div
+            role="alert"
+            className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+          >
+            {errorMsg}
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-3">
           {isRegister && (
             <div className="space-y-1.5">
@@ -133,7 +158,7 @@ export function AuthForm({ mode, callbackUrl = "/", oauth }: AuthFormProps) {
             <Input
               id="email"
               type="email"
-              placeholder="alex@company.com"
+              placeholder="alex@taskflow.dev"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
@@ -158,6 +183,29 @@ export function AuthForm({ mode, callbackUrl = "/", oauth }: AuthFormProps) {
             {isRegister ? "Create account" : "Sign in"}
           </Button>
         </form>
+
+        {!isRegister && (
+          <div className="rounded-md border bg-muted/40 p-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="font-medium text-foreground">Demo Workspace Account</p>
+                <p className="text-muted-foreground">
+                  alex@taskflow.dev · Password123!
+                </p>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                disabled={loading}
+                onClick={handleDemoLogin}
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                Demo Sign In
+              </Button>
+            </div>
+          </div>
+        )}
       </CardContent>
 
       <CardFooter className="justify-center text-sm text-muted-foreground">

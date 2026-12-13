@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { Search, UserCheck, X } from "lucide-react";
 import { BoardLabel, BoardUser, PriorityValue } from "@/lib/board-types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,12 +21,20 @@ export interface BoardFilters {
 
 interface FilterBarProps {
   filters: BoardFilters;
+  currentUserId: string;
   onChange: (next: BoardFilters) => void;
   members: BoardUser[];
   labels: BoardLabel[];
 }
 
-export function FilterBar({ filters, onChange, members, labels }: FilterBarProps) {
+export function FilterBar({
+  filters,
+  currentUserId,
+  onChange,
+  members,
+  labels,
+}: FilterBarProps) {
+  const isMyTasks = filters.assigneeId === currentUserId;
   const hasFilters =
     Boolean(filters.search) ||
     filters.assigneeId !== "ALL" ||
@@ -45,6 +53,21 @@ export function FilterBar({ filters, onChange, members, labels }: FilterBarProps
           aria-label="Search tasks"
         />
       </div>
+
+      <Button
+        type="button"
+        size="sm"
+        variant={isMyTasks ? "default" : "outline"}
+        onClick={() =>
+          onChange({
+            ...filters,
+            assigneeId: isMyTasks ? "ALL" : currentUserId,
+          })
+        }
+      >
+        <UserCheck className="h-3.5 w-3.5" />
+        My tasks
+      </Button>
 
       <Select
         value={filters.assigneeId}
