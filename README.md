@@ -1,36 +1,60 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TaskFlow — SaaS Project & Task Manager
 
-## Getting Started
+A production-quality Trello/Linear-lite project management SaaS built with **Next.js App Router**, **TypeScript**, **Tailwind CSS + shadcn/ui**, **PostgreSQL + Prisma**, **Auth.js v5**, and **dnd-kit**.
 
-First, run the development server:
+## Tech Stack
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+- **Framework:** Next.js (App Router, Server Actions, Middleware) + Strict TypeScript
+- **Styling & UI:** Tailwind CSS v4, shadcn/ui (Radix UI), Lucide Icons, `next-themes` (dark mode), `sonner` toasts
+- **Database:** PostgreSQL + Prisma ORM (Neon or Supabase ready)
+- **Auth:** Auth.js v5 (Google OAuth, GitHub OAuth, Email/Password with `bcryptjs`)
+- **Drag & Drop:** `dnd-kit` (`PointerSensor` + `KeyboardSensor` accessibility, optimistic UI)
+- **Validation:** Zod on all Server Actions + server-side RBAC (`OWNER`, `ADMIN`, `MEMBER`)
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Architecture Overview
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `app/` — Route groups for auth (`/login`, `/register`), protected workspace shell (`/[slug]`, `/[slug]/projects/[projectId]`, `/[slug]/settings`), and token invites (`/invite/[token]`).
+- `actions/` — Zod-validated Server Actions for auth, workspaces, members/invites, projects, columns, tasks, and comments. Every mutation runs `requireWorkspaceRole` before touching the database.
+- `components/` — Modular client/UI components (`board/`, `task/`, `settings/`, `layout/`, `ui/`).
+- `lib/` — Prisma singleton (`db.ts`), Auth.js configuration (`auth.config.ts`, `auth.ts`), RBAC guards (`auth-guard.ts`), activity logger (`activity.ts`), and shared Zod schemas (`validators.ts`).
+- `prisma/` — Relational schema (`schema.prisma`) and demo seed script (`seed.ts`).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Setup Steps
 
-## Learn More
+1. **Install dependencies**
+   ```bash
+   npm install
+   ```
 
-To learn more about Next.js, take a look at the following resources:
+2. **Configure environment variables**
+   ```bash
+   cp .env.example .env
+   ```
+   Set `DATABASE_URL` (e.g. Neon or Supabase PostgreSQL connection string) and `AUTH_SECRET` (`npx auth secret`). Optionally add `AUTH_GOOGLE_ID` / `AUTH_GOOGLE_SECRET` and `AUTH_GITHUB_ID` / `AUTH_GITHUB_SECRET`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+3. **Push schema & seed demo data**
+   ```bash
+   npx prisma db push
+   npm run db:seed
+   ```
+   Demo accounts created by the seed script:
+   - `alex@taskflow.dev` / `Password123!` (Workspace Owner)
+   - `maya@taskflow.dev` / `Password123!` (Workspace Admin)
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+4. **Start the development server**
+   ```bash
+   npm run dev
+   ```
 
-## Deploy on Vercel
+## Deploying to Vercel
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. Connect your repository to Vercel and provision a Neon or Supabase PostgreSQL database.
+2. Add `DATABASE_URL`, `AUTH_SECRET`, `AUTH_URL`, `NEXT_PUBLIC_APP_URL`, and OAuth credentials in Vercel Environment Variables.
+3. Run `npx prisma db push` against your production database. Vercel's `npm run build` automatically runs `prisma generate && next build`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Screenshots
+
+- _Dashboard Overview (`/[slug]`)_ — Add screenshot here
+- _Kanban Board (`/[slug]/projects/[projectId]`)_ — Add screenshot here
+- _Task Detail & Markdown Comments_ — Add screenshot here
+- _Workspace Settings & Invites (`/[slug]/settings`)_ — Add screenshot here
