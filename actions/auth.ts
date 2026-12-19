@@ -65,7 +65,10 @@ export async function loginAction(
     return ok();
   } catch (error) {
     if (error instanceof AuthError) {
-      return fail("Invalid email or password.");
+      if (error.type === "CredentialsSignin") {
+        return fail("Invalid email or password.");
+      }
+      return fail(error.cause?.err?.message ?? error.message);
     }
     return fail(error);
   }

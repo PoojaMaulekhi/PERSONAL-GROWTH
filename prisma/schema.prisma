@@ -192,12 +192,26 @@ model Task {
   assignee   User?      @relation("TaskAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
   creator    User       @relation("TaskCreator", fields: [creatorId], references: [id], onDelete: Cascade)
   labels     Label[]
+  subtasks   Subtask[]
   comments   Comment[]
   activities Activity[]
 
   @@unique([projectId, number])
   @@index([columnId, order])
   @@index([projectId, assigneeId, priority])
+}
+
+model Subtask {
+  id        String   @id @default(cuid())
+  title     String
+  completed Boolean  @default(false)
+  order     Int      @default(0)
+  taskId    String
+  createdAt DateTime @default(now())
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId, order])
 }
 
 model Label {

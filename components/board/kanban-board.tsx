@@ -20,7 +20,7 @@ import {
   horizontalListSortingStrategy,
   sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
-import { Loader2, Plus } from "lucide-react";
+import { CalendarDays, LayoutGrid, List, Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
 import {
   createColumnAction,
@@ -58,7 +58,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { BoardColumn } from "@/components/board/board-column";
 import { BoardFilters, FilterBar } from "@/components/board/filter-bar";
 import { TaskCard } from "@/components/board/task-card";
+import { TaskListView } from "@/components/board/task-list-view";
+import { TaskCalendarView } from "@/components/board/task-calendar-view";
 import { TaskDetailSheet } from "@/components/task/task-detail-sheet";
+import { cn } from "@/lib/utils";
 
 interface KanbanBoardProps {
   project: {
@@ -100,6 +103,7 @@ export function KanbanBoard({
 
   const [activeTask, setActiveTask] = React.useState<BoardTask | null>(null);
   const [selectedTaskId, setSelectedTaskId] = React.useState<string | null>(null);
+  const [viewMode, setViewMode] = React.useState<"board" | "list" | "calendar">("board");
 
   // Quick create task modal
   const [createTaskColId, setCreateTaskColId] = React.useState<string | null>(null);
@@ -434,7 +438,34 @@ export function KanbanBoard({
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center rounded-lg border bg-muted/40 p-0.5">
+            {(
+              [
+                { id: "board", label: "Board", icon: LayoutGrid },
+                { id: "list", label: "List", icon: List },
+                { id: "calendar", label: "Calendar", icon: CalendarDays },
+              ] as const
+            ).map((tab) => {
+              const Icon = tab.icon;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setViewMode(tab.id)}
+                  className={cn(
+                    "flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors",
+                    viewMode === tab.id
+                      ? "bg-background text-foreground shadow-xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  )}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </div>
           <Button variant="outline" size="sm" onClick={openNewColumnModal}>
             <Plus className="h-4 w-4" />
             Add column
@@ -455,51 +486,69 @@ export function KanbanBoard({
         labels={labels}
       />
 
-      {hasActiveFilters && (
+      {hasActiveFilters && viewMode === "board" && (
         <p className="text-xs text-muted-foreground">
           Clear filters to reorder cards and columns via drag-and-drop.
         </p>
       )}
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCorners}
-        onDragStart={handleDragStart}
-        onDragOver={handleDragOver}
-        onDragEnd={handleDragEnd}
-      >
-        <SortableContext
-          items={filteredColumns.map((c) => c.id)}
-          strategy={horizontalListSortingStrategy}
-        >
-          <div className="flex flex-1 gap-4 overflow-x-auto pb-4">
-            {filteredColumns.map((column) => (
-              <BoardColumn
-                key={column.id}
-                column={column}
-                projectKey={project.key}
-                canManageColumns={canManageColumns}
-                isDragDisabled={hasActiveFilters}
-                onAddTask={(colId) => setCreateTaskColId(colId)}
-                onSelectTask={(t) => setSelectedTaskId(t.id)}
-                onEditColumn={openEditColumnModal}
-                onDeleteColumn={handleDeleteColumn}
-              />
-            ))}
-          </div>
-        </SortableContext>
+      {viewMode === "list" && (
+        <TaskListView
+          columns={filteredColumns}
+          projectKey={project.key}
+          onSelectTask={(t) => setSelectedTaskId(t.id)}
+        />
+      )}
 
-        <DragOverlay>
-          {activeTask ? (
-            <TaskCard
-              task={activeTask}
-              projectKey={project.key}
-              isDoneColumn={false}
-              isOverlay
-            />
-          ) : null}
-        </DragOverlay>
-      </DndContext>
+      {viewMode === "calendar" && (
+        <TaskCalendarView
+          columns={filteredColumns}
+          projectKey={project.key}
+          onSelectTask={(t) => setSelectedTaskId(t.id)}
+        />
+      )}
+
+      {viewMode === "board" && (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCorners}
+          onDragStart={handleDragStart}
+          onDragOver={handleDragOver}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext
+            items={filteredColumns.map((c) => c.id)}
+            strategy={horizontalListSortingStrategy}
+          >
+            <div className="flex flex-1 gap-4 overflow-x-auto pb-4">
+              {filteredColumns.map((column) => (
+                <BoardColumn
+                  key={column.id}
+                  column={column}
+                  projectKey={project.key}
+                  canManageColumns={canManageColumns}
+                  isDragDisabled={hasActiveFilters}
+                  onAddTask={(colId) => setCreateTaskColId(colId)}
+                  onSelectTask={(t) => setSelectedTaskId(t.id)}
+                  onEditColumn={openEditColumnModal}
+                  onDeleteColumn={handleDeleteColumn}
+                />
+              ))}
+            </div>
+          </SortableContext>
+
+          <DragOverlay>
+            {activeTask ? (
+              <TaskCard
+                task={activeTask}
+                projectKey={project.key}
+                isDoneColumn={false}
+                isOverlay
+              />
+            ) : null}
+          </DragOverlay>
+        </DndContext>
+      )}
 
       {/* Quick Create Task Dialog */}
       <Dialog

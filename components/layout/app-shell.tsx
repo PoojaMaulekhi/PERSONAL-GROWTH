@@ -4,6 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
+  CheckSquare,
   FolderKanban,
   LayoutDashboard,
   LogOut,
@@ -24,6 +26,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
+import { CommandPalette, PaletteTask } from "@/components/layout/command-palette";
+import { Badge } from "@/components/ui/badge";
 import {
   WorkspaceNavItem,
   WorkspaceSwitcher,
@@ -47,6 +51,7 @@ interface AppShellProps {
   currentWorkspace: WorkspaceNavItem;
   workspaces: WorkspaceNavItem[];
   projects: ProjectNavItem[];
+  paletteTasks: PaletteTask[];
   children: React.ReactNode;
 }
 
@@ -55,6 +60,7 @@ export function AppShell({
   currentWorkspace,
   workspaces,
   projects,
+  paletteTasks,
   children,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -105,6 +111,32 @@ export function AppShell({
           >
             <LayoutDashboard className="h-4 w-4" />
             <span>Dashboard</span>
+          </Link>
+          <Link
+            href={`/${currentWorkspace.slug}/my-tasks`}
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
+              pathname === `/${currentWorkspace.slug}/my-tasks`
+                ? "bg-accent text-accent-foreground"
+                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+            )}
+          >
+            <CheckSquare className="h-4 w-4" />
+            <span>My Tasks</span>
+          </Link>
+          <Link
+            href={`/${currentWorkspace.slug}/analytics`}
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
+              pathname === `/${currentWorkspace.slug}/analytics`
+                ? "bg-accent text-accent-foreground"
+                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+            )}
+          >
+            <BarChart3 className="h-4 w-4" />
+            <span>Analytics</span>
           </Link>
           <Link
             href={`/${currentWorkspace.slug}/settings`}
@@ -236,20 +268,29 @@ export function AppShell({
 
       {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b px-4 lg:hidden">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setMobileOpen(true)}
-            aria-label="Open menu"
-          >
-            <Menu className="h-5 w-5" />
-          </Button>
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <FolderKanban className="h-4 w-4 text-primary" />
-            <span>{currentWorkspace.name}</span>
+        <header className="flex h-14 items-center justify-between gap-3 border-b bg-card/30 px-4 backdrop-blur-xs sm:px-6">
+          <div className="flex flex-1 items-center gap-3 min-w-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="lg:hidden"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open menu"
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+            <CommandPalette
+              workspaceSlug={currentWorkspace.slug}
+              projects={projects}
+              tasks={paletteTasks}
+            />
           </div>
-          <ThemeToggle />
+          <div className="flex items-center gap-2.5 shrink-0">
+            <Badge variant="outline" className="hidden sm:inline-flex font-mono text-[10px]">
+              {currentWorkspace.role}
+            </Badge>
+            <ThemeToggle />
+          </div>
         </header>
 
         <main className="flex-1 overflow-x-hidden p-4 sm:p-6">{children}</main>

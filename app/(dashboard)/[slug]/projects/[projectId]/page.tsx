@@ -29,6 +29,16 @@ export default async function ProjectBoardPage({
               labels: {
                 select: { id: true, name: true, color: true },
               },
+              subtasks: {
+                orderBy: { order: "asc" },
+                select: {
+                  id: true,
+                  title: true,
+                  completed: true,
+                  order: true,
+                  taskId: true,
+                },
+              },
               comments: {
                 orderBy: { createdAt: "asc" },
                 include: {
@@ -81,6 +91,7 @@ export default async function ProjectBoardPage({
       creatorId: t.creatorId,
       assignee: t.assignee,
       labels: t.labels,
+      subtasks: t.subtasks,
       comments: t.comments.map((c) => ({
         id: c.id,
         content: c.content,

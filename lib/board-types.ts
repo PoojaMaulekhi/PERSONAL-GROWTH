@@ -21,6 +21,14 @@ export interface TaskCommentItem {
   author: BoardUser;
 }
 
+export interface TaskSubtaskItem {
+  id: string;
+  title: string;
+  completed: boolean;
+  order: number;
+  taskId: string;
+}
+
 export interface BoardTask {
   id: string;
   number: number;
@@ -34,6 +42,7 @@ export interface BoardTask {
   creatorId: string;
   assignee: BoardUser | null;
   labels: BoardLabel[];
+  subtasks: TaskSubtaskItem[];
   comments: TaskCommentItem[];
 }
 

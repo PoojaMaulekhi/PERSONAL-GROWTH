@@ -3,7 +3,10 @@ import { notFound } from "next/navigation";
 import { formatDistanceToNow, format } from "date-fns";
 import {
   AlertTriangle,
+  ArrowRight,
+  BarChart3,
   CheckCircle2,
+  CheckSquare,
   CircleDot,
   Clock,
   FolderKanban,
@@ -65,7 +68,12 @@ export default async function WorkspaceDashboardPage({
   const [projects, tasks, overdueTasks, activities] = await Promise.all([
     db.project.findMany({
       where: { workspaceId: ctx.workspace.id },
-      include: { _count: { select: { tasks: true } } },
+      include: {
+        _count: { select: { tasks: true } },
+        tasks: {
+          select: { column: { select: { category: true } } },
+        },
+      },
       orderBy: { createdAt: "asc" },
     }),
     db.task.findMany({
@@ -110,13 +118,32 @@ export default async function WorkspaceDashboardPage({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight">
-          {ctx.workspace.name}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Overview of task progress, overdue items, and recent team activity.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {ctx.workspace.name}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            Overview of task progress, overdue items, and recent team activity.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link
+            href={`/${ctx.workspace.slug}/my-tasks`}
+            className="inline-flex items-center gap-1.5 rounded-lg border bg-card px-3 py-1.5 text-xs font-medium transition-colors hover:bg-accent"
+          >
+            <CheckSquare className="h-3.5 w-3.5 text-primary" />
+            My Tasks
+          </Link>
+          <Link
+            href={`/${ctx.workspace.slug}/analytics`}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+          >
+            <BarChart3 className="h-3.5 w-3.5" />
+            Analytics
+            <ArrowRight className="h-3 w-3" />
+          </Link>
+        </div>
       </div>
 
       {/* Status summary cards */}
@@ -188,27 +215,48 @@ export default async function WorkspaceDashboardPage({
             </p>
           ) : (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {projects.map((p) => (
-                <Link
-                  key={p.id}
-                  href={`/${ctx.workspace.slug}/projects/${p.id}`}
-                  className="flex items-center justify-between rounded-lg border p-3.5 transition-colors hover:border-primary/50 hover:bg-accent/40"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="h-2.5 w-2.5 rounded-full"
-                        style={{ backgroundColor: p.color }}
-                      />
-                      <span className="truncate font-medium">{p.name}</span>
+              {projects.map((p) => {
+                const total = p.tasks.length;
+                const done = p.tasks.filter((t) => t.column.category === "DONE").length;
+                const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+                return (
+                  <Link
+                    key={p.id}
+                    href={`/${ctx.workspace.slug}/projects/${p.id}`}
+                    className="flex flex-col gap-3 rounded-lg border p-3.5 transition-colors hover:border-primary/50 hover:bg-accent/40"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            style={{ backgroundColor: p.color }}
+                          />
+                          <span className="truncate font-medium">{p.name}</span>
+                        </div>
+                        <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                          {p.key}
+                        </p>
+                      </div>
+                      <Badge variant="secondary" className="shrink-0">
+                        {p._count.tasks} tasks
+                      </Badge>
                     </div>
-                    <p className="mt-1 font-mono text-xs text-muted-foreground">
-                      {p.key}
-                    </p>
-                  </div>
-                  <Badge variant="secondary">{p._count.tasks} tasks</Badge>
-                </Link>
-              ))}
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] text-muted-foreground">
+                        <span>Progress</span>
+                        <span className="font-mono">{pct}%</span>
+                      </div>
+                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="h-full rounded-full transition-all"
+                          style={{ width: `${pct}%`, backgroundColor: p.color }}
+                        />
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })}
             </div>
           )}
         </CardContent>

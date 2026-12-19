@@ -31,7 +31,7 @@ export default async function WorkspaceLayout({
     notFound();
   }
 
-  const [user, projects] = await Promise.all([
+  const [user, projects, paletteTasks] = await Promise.all([
     db.user.findUnique({
       where: { id: session.user.id },
       select: { id: true, name: true, email: true, image: true },
@@ -40,6 +40,18 @@ export default async function WorkspaceLayout({
       where: { workspaceId: current.workspace.id },
       select: { id: true, name: true, key: true, color: true },
       orderBy: { createdAt: "asc" },
+    }),
+    db.task.findMany({
+      where: { project: { workspaceId: current.workspace.id } },
+      select: {
+        id: true,
+        number: true,
+        title: true,
+        priority: true,
+        project: { select: { id: true, name: true, key: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+      take: 40,
     }),
   ]);
 
@@ -65,6 +77,14 @@ export default async function WorkspaceLayout({
       }}
       workspaces={workspaces}
       projects={projects}
+      paletteTasks={paletteTasks.map((t) => ({
+        id: t.id,
+        key: `${t.project.key}-${t.number}`,
+        title: t.title,
+        projectId: t.project.id,
+        projectName: t.project.name,
+        priority: t.priority,
+      }))}
     >
       {children}
     </AppShell>

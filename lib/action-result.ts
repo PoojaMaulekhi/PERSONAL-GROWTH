@@ -7,6 +7,9 @@ export function ok<T = undefined>(data?: T): ActionResult<T> {
 }
 
 export function fail(error: unknown): ActionResult<never> {
+  if (typeof error === "string") {
+    return { ok: false, error };
+  }
   if (error instanceof Error) {
     return { ok: false, error: error.message };
   }

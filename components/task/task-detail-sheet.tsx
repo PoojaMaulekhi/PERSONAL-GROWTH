@@ -2,9 +2,14 @@
 
 import * as React from "react";
 import { format } from "date-fns";
-import { Loader2, Send, Trash2 } from "lucide-react";
+import { Check, CheckSquare, Loader2, Plus, Send, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { createCommentAction, deleteCommentAction } from "@/actions/comment";
+import {
+  createSubtaskAction,
+  deleteSubtaskAction,
+  toggleSubtaskAction,
+} from "@/actions/subtask";
 import { deleteTaskAction, updateTaskAction } from "@/actions/task";
 import {
   BoardColumn,
@@ -66,12 +71,71 @@ export function TaskDetailSheet({
     Boolean(task?.description)
   );
   const [commentText, setCommentText] = React.useState("");
+  const [subtaskText, setSubtaskText] = React.useState("");
+  const [addingSubtask, setAddingSubtask] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [commenting, setCommenting] = React.useState(false);
 
   if (!task) return null;
 
   const activeTask = task;
+  const subtasks = activeTask.subtasks ?? [];
+  const subDoneCount = subtasks.filter((s) => s.completed).length;
+  const subPct =
+    subtasks.length > 0 ? Math.round((subDoneCount / subtasks.length) * 100) : 0;
+
+  async function handleAddSubtask(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = subtaskText.trim();
+    if (!trimmed) return;
+    setAddingSubtask(true);
+    try {
+      const res = await createSubtaskAction({
+        taskId: activeTask.id,
+        title: trimmed,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      setSubtaskText("");
+      onTaskUpdated({
+        ...activeTask,
+        subtasks: [...subtasks, res.data],
+      });
+    } finally {
+      setAddingSubtask(false);
+    }
+  }
+
+  async function handleToggleSubtask(subtaskId: string, nextCompleted: boolean) {
+    const res = await toggleSubtaskAction({
+      subtaskId,
+      completed: nextCompleted,
+    });
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    onTaskUpdated({
+      ...activeTask,
+      subtasks: subtasks.map((s) =>
+        s.id === subtaskId ? { ...s, completed: nextCompleted } : s
+      ),
+    });
+  }
+
+  async function handleDeleteSubtask(subtaskId: string) {
+    const res = await deleteSubtaskAction({ subtaskId });
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    onTaskUpdated({
+      ...activeTask,
+      subtasks: subtasks.filter((s) => s.id !== subtaskId),
+    });
+  }
 
   async function savePatch(patch: {
     title?: string;
@@ -281,6 +345,94 @@ export function TaskDetailSheet({
                   </div>
                 </div>
               )}
+            </div>
+
+            <Separator />
+
+            {/* Subtasks checklist */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <Label className="flex items-center gap-1.5">
+                  <CheckSquare className="h-3.5 w-3.5 text-primary" />
+                  Checklist ({subDoneCount}/{subtasks.length})
+                </Label>
+                {subtasks.length > 0 && (
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {subPct}%
+                  </span>
+                )}
+              </div>
+
+              {subtasks.length > 0 && (
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full bg-emerald-500 transition-all"
+                    style={{ width: `${subPct}%` }}
+                  />
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                {subtasks.map((sub) => (
+                  <div
+                    key={sub.id}
+                    className="group flex items-center gap-2.5 rounded-md border bg-muted/20 px-2.5 py-2 text-sm"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSubtask(sub.id, !sub.completed)}
+                      aria-label={
+                        sub.completed ? "Mark subtask incomplete" : "Mark subtask complete"
+                      }
+                      className={cn(
+                        "flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors",
+                        sub.completed
+                          ? "border-emerald-500 bg-emerald-500 text-white"
+                          : "border-muted-foreground/40 hover:border-primary"
+                      )}
+                    >
+                      {sub.completed && <Check className="h-3 w-3" />}
+                    </button>
+                    <span
+                      className={cn(
+                        "flex-1 leading-snug",
+                        sub.completed && "line-through text-muted-foreground"
+                      )}
+                    >
+                      {sub.title}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteSubtask(sub.id)}
+                      className="text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100"
+                      aria-label="Delete subtask"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <form onSubmit={handleAddSubtask} className="flex gap-2">
+                <Input
+                  value={subtaskText}
+                  onChange={(e) => setSubtaskText(e.target.value)}
+                  placeholder="Add a checklist item..."
+                />
+                <Button
+                  type="submit"
+                  size="icon"
+                  variant="outline"
+                  disabled={addingSubtask}
+                  aria-label="Add subtask"
+                >
+                  {addingSubtask ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Plus className="h-4 w-4" />
+                  )}
+                </Button>
+              </form>
             </div>
 
             <Separator />
