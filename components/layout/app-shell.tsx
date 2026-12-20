@@ -354,20 +354,26 @@ export function AppShell({
 
       {/* Main area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-14 items-center justify-between border-b px-4 lg:hidden">
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setMobileOpen(true)}
-            aria-label="Open menu"
-          >
-            <Menu className="h-5 w-5" />
-          </Button>
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <FolderKanban className="h-4 w-4 text-primary" />
-            <span>{currentWorkspace.name}</span>
+        <header className="flex h-14 items-center justify-between gap-3 border-b bg-card/30 px-4 backdrop-blur-xs sm:px-6">
+          <div className="flex flex-1 items-center gap-3 min-w-0">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="lg:hidden"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Open menu"
+            >
+              <Menu className="h-5 w-5" />
+            </Button>
+            <CommandPalette
+              workspaceSlug={currentWorkspace.slug}
+              isAdmin={canManage}
+              projects={projects}
+              tasks={quickTasks}
+            />
           </div>
           <div className="flex items-center gap-1">
+            <FocusTimer />
             <NotificationsPopover
               workspaceSlug={currentWorkspace.slug}
               items={notifications}
