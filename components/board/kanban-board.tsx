@@ -772,9 +772,9 @@ export function KanbanBoard({
     <div className="flex h-full flex-col gap-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <span
-              className="h-3 w-3 rounded-full"
+              className="animate-pulse-ring h-3 w-3 rounded-full"
               style={{ backgroundColor: project.color }}
             />
             <h1 className="text-2xl font-bold tracking-tight">{project.name}</h1>
@@ -875,7 +875,11 @@ export function KanbanBoard({
             Add column
           </Button>
           {columns[0] && (
-            <Button size="sm" onClick={() => setCreateTaskColId(columns[0].id)}>
+            <Button
+              size="sm"
+              className="transition-transform duration-150 hover:scale-[1.03] active:scale-[0.98]"
+              onClick={() => setCreateTaskColId(columns[0].id)}
+            >
               <Plus className="h-4 w-4" />
               New task
             </Button>
@@ -916,16 +920,18 @@ export function KanbanBoard({
       )}
 
       {/* Project summary strip */}
-      <div className="animate-fade-up flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border bg-card px-4 py-2.5 text-xs shadow-xs">
+      <div className="animate-fade-up glass-surface flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border px-4 py-2.5 text-xs shadow-xs">
         <div className="flex min-w-[160px] flex-1 items-center gap-2.5">
-          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+          <div className="relative h-2 flex-1 overflow-hidden rounded-full bg-muted">
             <div
-              className="animate-bar-grow h-full rounded-full transition-all"
+              className="animate-bar-grow relative h-full rounded-full transition-all duration-500"
               style={{
                 width: `${projectStats.pct}%`,
                 backgroundColor: project.color,
               }}
-            />
+            >
+              <span className="animate-shimmer absolute inset-0 bg-gradient-to-r from-transparent via-white/30 to-transparent" />
+            </div>
           </div>
           <span className="shrink-0 font-semibold">{projectStats.pct}%</span>
         </div>
@@ -1002,10 +1008,11 @@ export function KanbanBoard({
               strategy={horizontalListSortingStrategy}
             >
               <div className="flex flex-1 gap-4 overflow-x-auto pb-4">
-                {filteredColumns.map((column) => (
+                {filteredColumns.map((column, idx) => (
                   <BoardColumn
                     key={column.id}
                     column={column}
+                    columnIndex={idx}
                     projectKey={project.key}
                     canManageColumns={canManage}
                     isDragDisabled={hasActiveFilters}

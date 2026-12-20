@@ -21,6 +21,7 @@ import { TaskCard } from "@/components/board/task-card";
 
 interface BoardColumnProps {
   column: BoardColumnType;
+  columnIndex?: number;
   projectKey: string;
   canManageColumns: boolean;
   isDragDisabled: boolean;
@@ -32,6 +33,7 @@ interface BoardColumnProps {
 
 export function BoardColumn({
   column,
+  columnIndex = 0,
   projectKey,
   canManageColumns,
   isDragDisabled,
@@ -56,13 +58,14 @@ export function BoardColumn({
   const style = {
     transform: CSS.Translate.toString(transform),
     transition,
+    animationDelay: `${Math.min(columnIndex * 70, 350)}ms`,
   };
 
   const categoryColor =
     column.category === "DONE"
       ? "bg-emerald-500"
       : column.category === "IN_PROGRESS"
-        ? "bg-amber-500"
+        ? "bg-amber-500 animate-pulse-ring"
         : "bg-slate-400";
 
   const totalPoints = column.tasks.reduce((sum, t) => sum + (t.estimate ?? 0), 0);
@@ -78,7 +81,7 @@ export function BoardColumn({
       style={style}
       aria-label={column.name}
       className={cn(
-        "flex h-full w-76 shrink-0 flex-col rounded-xl border bg-muted/40 p-3 transition-all duration-200 hover:border-border/90 hover:bg-muted/55",
+        "animate-fade-up glass-surface flex h-full w-76 shrink-0 flex-col rounded-xl border p-3 transition-all duration-200 hover:border-primary/35 hover:shadow-md hover:shadow-primary/5",
         isDragging && "opacity-50 ring-2 ring-primary/30"
       )}
     >

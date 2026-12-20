@@ -1,6 +1,5 @@
 import { getOAuthAvailability } from "@/lib/auth";
-import { AuthForm } from "@/components/auth/auth-form";
-import { AuthShell } from "@/components/auth/auth-shell";
+import { AuthShowcase } from "@/components/auth/auth-showcase";
 
 export default async function RegisterPage({
   searchParams,
@@ -11,8 +10,10 @@ export default async function RegisterPage({
   const oauth = getOAuthAvailability();
 
   return (
-    <AuthShell>
-      <AuthForm mode="register" callbackUrl={callbackUrl || "/"} oauth={oauth} />
-    </AuthShell>
+    <AuthShowcase
+      mode="register"
+      callbackUrl={callbackUrl || "/"}
+      oauth={oauth}
+    />
   );
 }

@@ -6,7 +6,6 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   Code2,
-  FolderKanban,
   Layers,
   LayoutDashboard,
   ListTodo,
@@ -83,6 +82,15 @@ export function AppShell({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [profileOpen, setProfileOpen] = React.useState(false);
+  const mainRef = React.useRef<HTMLElement | null>(null);
+
+  function handleMainMouseMove(e: React.MouseEvent<HTMLElement>) {
+    const el = mainRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    el.style.setProperty("--spot-x", `${e.clientX - rect.left}px`);
+    el.style.setProperty("--spot-y", `${e.clientY - rect.top}px`);
+  }
 
   const canManage =
     currentWorkspace.role === "OWNER" || currentWorkspace.role === "ADMIN";
@@ -382,8 +390,33 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="relative flex-1 overflow-x-hidden p-4 sm:p-6">
-          <div key={pathname} className="animate-fade-up h-full">
+        <main
+          ref={mainRef}
+          onMouseMove={handleMainMouseMove}
+          className="group/main relative flex-1 overflow-x-hidden p-4 sm:p-6"
+        >
+          {/* Ambient aurora + interactive cursor spotlight in workspace center */}
+          <div
+            aria-hidden="true"
+            className="bg-dot-grid pointer-events-none fixed inset-0 -z-10 opacity-45"
+          />
+          <div
+            aria-hidden="true"
+            className="animate-aurora pointer-events-none fixed -right-24 top-16 -z-10 h-80 w-80 rounded-full bg-indigo-500/10 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="animate-aurora-slow pointer-events-none fixed bottom-10 left-1/3 -z-10 h-80 w-80 rounded-full bg-violet-500/10 blur-3xl"
+          />
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 -z-10 opacity-0 transition-opacity duration-500 group-hover/main:opacity-100"
+            style={{
+              background:
+                "radial-gradient(520px circle at var(--spot-x, 50%) var(--spot-y, 30%), color-mix(in srgb, var(--primary) 9%, transparent), transparent 70%)",
+            }}
+          />
+          <div key={pathname} className="animate-fade-up relative z-10 h-full">
             {children}
           </div>
         </main>
