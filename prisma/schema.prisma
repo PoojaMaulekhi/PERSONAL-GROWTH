@@ -291,19 +291,6 @@ model Subtask {
   id        String   @id @default(cuid())
   title     String
   completed Boolean  @default(false)
-  order     Int
-  taskId    String
-  createdAt DateTime @default(now())
-
-  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
-
-  @@index([taskId, order])
-}
-
-model Subtask {
-  id        String   @id @default(cuid())
-  title     String
-  completed Boolean  @default(false)
   order     Int      @default(0)
   taskId    String
   createdAt DateTime @default(now())
