@@ -75,6 +75,29 @@ async function main() {
     },
   });
 
+  const [sprintActive, sprintPlanned] = await Promise.all([
+    prisma.sprint.create({
+      data: {
+        projectId: coreProject.id,
+        name: "Sprint 1 — Foundation",
+        goal: "Ship accessible Kanban board, token invites, and auth hardening.",
+        status: "ACTIVE",
+        startDate: new Date(Date.now() - 5 * 24 * 60 * 60 * 1000),
+        endDate: new Date(Date.now() + 9 * 24 * 60 * 60 * 1000),
+      },
+    }),
+    prisma.sprint.create({
+      data: {
+        projectId: coreProject.id,
+        name: "Sprint 2 — Automation",
+        goal: "Roll out outgoing webhooks, dependency views, and sprint analytics.",
+        status: "PLANNED",
+        startDate: new Date(Date.now() + 10 * 24 * 60 * 60 * 1000),
+        endDate: new Date(Date.now() + 24 * 24 * 60 * 60 * 1000),
+      },
+    }),
+  ]);
+
   const [todoCol, inProgressCol, doneCol] = await Promise.all([
     prisma.column.create({
       data: { projectId: coreProject.id, name: "Todo", category: "TODO", order: 0 },
@@ -169,11 +192,14 @@ async function main() {
     },
   ];
 
+  const createdTasksByNum = new Map<number, string>();
+
   for (const t of seedTasks) {
     const created = await prisma.task.create({
       data: {
         projectId: coreProject.id,
         columnId: t.columnId,
+        sprintId: t.number === 1 ? sprintPlanned.id : sprintActive.id,
         creatorId: alex.id,
         assigneeId: t.assigneeId,
         number: t.number,
@@ -202,6 +228,7 @@ async function main() {
         },
       },
     });
+    createdTasksByNum.set(t.number, created.id);
 
     if (t.number === 3) {
       await prisma.comment.create({
@@ -211,8 +238,39 @@ async function main() {
           content: "Verified invite link revocation and email validation on accept.",
         },
       });
+      await prisma.attachment.create({
+        data: {
+          taskId: created.id,
+          uploadedById: alex.id,
+          name: "Invite Security Spec (NextAuth v5 Docs)",
+          url: "https://authjs.dev/getting-started",
+          mimeType: "text/html",
+        },
+      });
     }
   }
+
+  const core1Id = createdTasksByNum.get(1);
+  const core2Id = createdTasksByNum.get(2);
+  if (core1Id && core2Id) {
+    await prisma.taskDependency.create({
+      data: {
+        blockerId: core2Id,
+        blockedId: core1Id,
+      },
+    });
+  }
+
+  await prisma.webhook.create({
+    data: {
+      workspaceId: workspace.id,
+      name: "Team Activity Relay (Demo)",
+      url: "https://example.com/webhooks/taskflow",
+      secret: "whsec_demo_replace_in_production",
+      events: ["task.created", "task.moved", "sprint.completed"],
+      active: false,
+    },
+  });
 
   await prisma.activity.createMany({
     data: [

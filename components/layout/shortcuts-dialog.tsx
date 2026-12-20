@@ -17,6 +17,7 @@ const SHORTCUTS = [
   { keys: "L", label: "Switch to List view (in project)" },
   { keys: "C", label: "Switch to Calendar view (in project)" },
   { keys: "N", label: "Create new task (in project)" },
+  { keys: "⌘↵ / Ctrl+↵", label: "Post comment (in task dialog)" },
 ];
 
 export function ShortcutsDialog() {

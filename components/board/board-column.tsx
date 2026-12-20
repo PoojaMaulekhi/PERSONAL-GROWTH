@@ -9,7 +9,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { BoardColumn as BoardColumnType, BoardTask } from "@/lib/board-types";
-import { cn } from "@/lib/utils";
+import { cn, getDueStatus } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -65,18 +65,25 @@ export function BoardColumn({
         ? "bg-amber-500"
         : "bg-slate-400";
 
+  const totalPoints = column.tasks.reduce((sum, t) => sum + (t.estimate ?? 0), 0);
+  const overdueCount =
+    column.category === "DONE"
+      ? 0
+      : column.tasks.filter((t) => getDueStatus(t.dueDate, false) === "overdue")
+          .length;
+
   return (
     <section
       ref={setNodeRef}
       style={style}
       aria-label={column.name}
       className={cn(
-        "flex h-full w-76 shrink-0 flex-col rounded-xl border bg-muted/40 p-3",
-        isDragging && "opacity-50"
+        "flex h-full w-76 shrink-0 flex-col rounded-xl border bg-muted/40 p-3 transition-all duration-200 hover:border-border/90 hover:bg-muted/55",
+        isDragging && "opacity-50 ring-2 ring-primary/30"
       )}
     >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
           {!isDragDisabled && (
             <button
               type="button"
@@ -93,6 +100,22 @@ export function BoardColumn({
           <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
             {column.tasks.length}
           </span>
+          {totalPoints > 0 && (
+            <span
+              className="rounded bg-background/80 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+              title="Total story points in column"
+            >
+              {totalPoints}pt
+            </span>
+          )}
+          {overdueCount > 0 && (
+            <span
+              className="rounded-full bg-destructive/15 px-1.5 py-0.5 text-[10px] font-medium text-destructive"
+              title={`${overdueCount} overdue task(s)`}
+            >
+              {overdueCount}!
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1">
@@ -154,6 +177,17 @@ export function BoardColumn({
           ))}
         </div>
       </SortableContext>
+
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="mt-2.5 w-full justify-start text-xs text-muted-foreground hover:text-foreground"
+        onClick={() => onAddTask(column.id)}
+      >
+        <Plus className="h-3.5 w-3.5" />
+        Add task
+      </Button>
     </section>
   );
 }

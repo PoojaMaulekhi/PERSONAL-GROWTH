@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireWorkspaceRole } from "@/lib/auth-guard";
 import { logActivity } from "@/lib/activity";
+import { dispatchWebhookEvent } from "@/lib/webhooks";
 import { createCommentSchema } from "@/lib/validators";
 import { ActionResult, fail, ok } from "@/lib/action-result";
 
@@ -53,6 +54,13 @@ export async function createCommentAction(
       taskId: task.id,
       actorId: user.id,
       metadata: { key: `${task.project.key}-${task.number}` },
+    });
+
+    void dispatchWebhookEvent(workspace.id, "comment.added", {
+      taskId: task.id,
+      key: `${task.project.key}-${task.number}`,
+      author: user.name || user.email,
+      projectId: task.project.id,
     });
 
     revalidatePath(`/${workspace.slug}`);

@@ -88,6 +88,7 @@ export const reorderColumnsSchema = z.object({
 export const createTaskSchema = z.object({
   projectId: z.string().cuid(),
   columnId: z.string().cuid(),
+  sprintId: z.string().cuid().optional().nullable(),
   title: z.string().trim().min(1, "Task title is required").max(160),
   description: z.string().max(10000).optional(),
   priority: z.enum(["URGENT", "HIGH", "MEDIUM", "LOW", "NONE"]).default("NONE"),
@@ -105,6 +106,7 @@ export const updateTaskSchema = z.object({
   estimate: z.number().int().min(0).max(100).optional().nullable(),
   assigneeId: z.string().cuid().optional().nullable(),
   columnId: z.string().cuid().optional(),
+  sprintId: z.string().cuid().optional().nullable(),
   dueDate: z.string().optional().nullable(),
   labelIds: z.array(z.string().cuid()).optional(),
 });
@@ -152,6 +154,7 @@ export const bulkUpdateTasksSchema = z.object({
   projectId: z.string().cuid(),
   taskIds: z.array(z.string().cuid()).min(1, "Select at least one task"),
   columnId: z.string().cuid().optional(),
+  sprintId: z.string().cuid().optional().nullable(),
   priority: z.enum(["URGENT", "HIGH", "MEDIUM", "LOW", "NONE"]).optional(),
   assigneeId: z.string().cuid().optional().nullable(),
 });
@@ -159,4 +162,76 @@ export const bulkUpdateTasksSchema = z.object({
 export const bulkDeleteTasksSchema = z.object({
   projectId: z.string().cuid(),
   taskIds: z.array(z.string().cuid()).min(1, "Select at least one task"),
+});
+
+export const createSprintSchema = z.object({
+  projectId: z.string().cuid(),
+  name: z.string().trim().min(2, "Sprint name must be at least 2 characters").max(60),
+  goal: z.string().trim().max(300).optional().nullable(),
+  startDate: z.string().optional().nullable(),
+  endDate: z.string().optional().nullable(),
+});
+
+export const updateSprintSchema = z.object({
+  sprintId: z.string().cuid(),
+  name: z.string().trim().min(2).max(60).optional(),
+  goal: z.string().trim().max(300).optional().nullable(),
+  startDate: z.string().optional().nullable(),
+  endDate: z.string().optional().nullable(),
+});
+
+export const completeSprintSchema = z.object({
+  sprintId: z.string().cuid(),
+  moveUnfinishedToSprintId: z.string().cuid().optional().nullable(),
+});
+
+export const addDependencySchema = z.object({
+  blockedTaskId: z.string().cuid(),
+  blockerTaskId: z.string().cuid(),
+});
+
+export const addAttachmentSchema = z.object({
+  taskId: z.string().cuid(),
+  name: z.string().trim().min(1, "Name is required").max(120),
+  url: z
+    .string()
+    .trim()
+    .url("Must be a valid URL")
+    .refine(
+      (val) => val.startsWith("https://") || val.startsWith("http://"),
+      "URL must start with http:// or https://"
+    ),
+  mimeType: z.string().trim().max(80).optional().nullable(),
+  size: z.number().int().min(0).max(10_000_000_000).optional().nullable(),
+});
+
+export const WEBHOOK_EVENTS = [
+  "task.created",
+  "task.updated",
+  "task.moved",
+  "task.deleted",
+  "comment.added",
+  "sprint.started",
+  "sprint.completed",
+] as const;
+
+export const createWebhookSchema = z.object({
+  workspaceId: z.string().cuid(),
+  name: z.string().trim().min(2, "Webhook name is required").max(60),
+  url: z
+    .string()
+    .trim()
+    .url("Must be a valid webhook URL")
+    .refine(
+      (val) => val.startsWith("https://") || val.startsWith("http://"),
+      "Webhook URL must start with http:// or https://"
+    ),
+  events: z
+    .array(z.enum(WEBHOOK_EVENTS))
+    .min(1, "Select at least one event"),
+});
+
+export const toggleWebhookSchema = z.object({
+  webhookId: z.string().cuid(),
+  active: z.boolean(),
 });

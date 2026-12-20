@@ -1,12 +1,17 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { format, formatDistanceToNow } from "date-fns";
 import {
+  ArrowUpRight,
   Check,
   Copy,
+  Download,
   Loader2,
   Plus,
+  ShieldCheck,
   Trash2,
   UserPlus,
 } from "lucide-react";
@@ -43,10 +48,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { WebhookRow, WebhooksSection } from "@/components/settings/webhooks-section";
+import { PagePreviewButton } from "@/components/admin/page-preview-dialog";
 
 interface MemberRow {
   id: string;
   role: "OWNER" | "ADMIN" | "MEMBER";
+  joinedAt: string;
   user: {
     id: string;
     name: string | null;
@@ -67,6 +75,7 @@ interface LabelRow {
   id: string;
   name: string;
   color: string;
+  taskCount: number;
 }
 
 interface WorkspaceSettingsProps {
@@ -74,12 +83,21 @@ interface WorkspaceSettingsProps {
     id: string;
     name: string;
     slug: string;
+    createdAt: string;
+  };
+  stats: {
+    projectCount: number;
+    taskCount: number;
+    memberCount: number;
+    labelCount: number;
+    pendingInviteCount: number;
   };
   currentRole: "OWNER" | "ADMIN" | "MEMBER";
   currentUserId: string;
   members: MemberRow[];
   invites: InviteRow[];
   labels: LabelRow[];
+  webhooks: WebhookRow[];
 }
 
 const LABEL_COLORS = [
@@ -94,11 +112,13 @@ const LABEL_COLORS = [
 
 export function WorkspaceSettings({
   workspace,
+  stats,
   currentRole,
   currentUserId,
   members,
   invites,
   labels,
+  webhooks,
 }: WorkspaceSettingsProps) {
   const router = useRouter();
   const canManage = currentRole === "OWNER" || currentRole === "ADMIN";
@@ -250,15 +270,37 @@ export function WorkspaceSettings({
       <div>
         <h1 className="text-2xl font-bold tracking-tight">Workspace Settings</h1>
         <p className="text-sm text-muted-foreground">
-          Manage general configuration, team members, invites, and labels.
+          Manage general configuration, team members, invites, labels, and data exports.
         </p>
+      </div>
+
+      {/* Overview Metrics */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="card-interactive animate-fade-up stagger-1 rounded-xl border bg-card p-3.5">
+          <p className="text-xs text-muted-foreground">Projects</p>
+          <p className="text-xl font-bold">{stats.projectCount}</p>
+        </div>
+        <div className="card-interactive animate-fade-up stagger-2 rounded-xl border bg-card p-3.5">
+          <p className="text-xs text-muted-foreground">Total Tasks</p>
+          <p className="text-xl font-bold">{stats.taskCount}</p>
+        </div>
+        <div className="card-interactive animate-fade-up stagger-3 rounded-xl border bg-card p-3.5">
+          <p className="text-xs text-muted-foreground">Members</p>
+          <p className="text-xl font-bold">{stats.memberCount}</p>
+        </div>
+        <div className="card-interactive animate-fade-up stagger-4 rounded-xl border bg-card p-3.5">
+          <p className="text-xs text-muted-foreground">Labels</p>
+          <p className="text-xl font-bold">{stats.labelCount}</p>
+        </div>
       </div>
 
       {/* General */}
       <Card>
         <CardHeader>
           <CardTitle>General</CardTitle>
-          <CardDescription>Workspace name and identifier ({workspace.slug})</CardDescription>
+          <CardDescription>
+            Slug: <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{workspace.slug}</code> · Created {format(new Date(workspace.createdAt), "MMM d, yyyy")}
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleUpdateWorkspace} className="flex flex-col gap-3 sm:flex-row">
@@ -357,7 +399,10 @@ export function WorkspaceSettings({
                         <div>
                           <p className="font-medium">{inv.email}</p>
                           <p className="text-xs text-muted-foreground">
-                            Role: {inv.role}
+                            Role: {inv.role} · Expires{" "}
+                            {formatDistanceToNow(new Date(inv.expiresAt), {
+                              addSuffix: true,
+                            })}
                           </p>
                         </div>
                         <div className="flex items-center gap-2">
@@ -423,7 +468,10 @@ export function WorkspaceSettings({
                         <span className="ml-2 text-xs text-muted-foreground">(you)</span>
                       )}
                     </p>
-                    <p className="text-xs text-muted-foreground">{member.user.email}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {member.user.email} · Joined{" "}
+                      {format(new Date(member.joinedAt), "MMM d, yyyy")}
+                    </p>
                   </div>
                 </div>
 
@@ -516,6 +564,9 @@ export function WorkspaceSettings({
                   style={{ backgroundColor: label.color }}
                 />
                 <span>{label.name}</span>
+                <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
+                  {label.taskCount}
+                </span>
                 {canManage && (
                   <button
                     type="button"
@@ -529,6 +580,96 @@ export function WorkspaceSettings({
               </div>
             ))}
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Admin Portal Quick Links */}
+      {canManage && (
+        <Card className="border-primary/30 bg-gradient-to-r from-primary/5 via-transparent to-transparent">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-primary" />
+              Admin Portal Pages
+            </CardTitle>
+            <CardDescription>
+              Jump directly to any Admin console or preview it live before opening.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-2.5 sm:grid-cols-2">
+            {[
+              {
+                title: "Overview & Page Directory",
+                path: `/${workspace.slug}/admin`,
+                sourceFile: "app/(dashboard)/[slug]/admin/page.tsx",
+              },
+              {
+                title: "Projects, Sprints & Blockers",
+                path: `/${workspace.slug}/admin/operations`,
+                sourceFile: "app/(dashboard)/[slug]/admin/operations/page.tsx",
+              },
+              {
+                title: "Users, Roles & Invites",
+                path: `/${workspace.slug}/admin/users`,
+                sourceFile: "app/(dashboard)/[slug]/admin/users/page.tsx",
+              },
+              {
+                title: "Audit Log Explorer",
+                path: `/${workspace.slug}/admin/audit`,
+                sourceFile: "app/(dashboard)/[slug]/admin/audit/page.tsx",
+              },
+              {
+                title: "Source Code Explorer",
+                path: `/${workspace.slug}/admin/code`,
+                sourceFile: "app/(dashboard)/[slug]/admin/code/page.tsx",
+              },
+            ].map((item) => (
+              <div
+                key={item.path}
+                className="flex items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 text-sm"
+              >
+                <span className="truncate font-medium">{item.title}</span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <PagePreviewButton
+                    title={item.title}
+                    path={item.path}
+                    sourceFile={item.sourceFile}
+                    workspaceSlug={workspace.slug}
+                    size="icon"
+                    variant="ghost"
+                    className="h-7 w-7"
+                  />
+                  <Button asChild size="icon" variant="ghost" className="h-7 w-7">
+                    <Link href={item.path} title={`Open ${item.title}`}>
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Webhooks */}
+      {canManage && (
+        <WebhooksSection workspaceId={workspace.id} webhooks={webhooks} />
+      )}
+
+      {/* Data Export */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Data Export</CardTitle>
+          <CardDescription>
+            Download a complete JSON backup of this workspace, including all projects, columns, tasks, subtasks, labels, comments, and recent activity.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Button asChild variant="outline">
+            <a href={`/api/workspaces/${workspace.slug}/export`} download>
+              <Download className="h-4 w-4" />
+              Export workspace JSON
+            </a>
+          </Button>
         </CardContent>
       </Card>
 

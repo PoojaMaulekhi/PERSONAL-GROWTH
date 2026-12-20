@@ -14,9 +14,10 @@ import {
   startOfWeek,
   subMonths,
 } from "date-fns";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { BoardColumn, BoardTask, PRIORITY_META } from "@/lib/board-types";
-import { cn } from "@/lib/utils";
+import { cn, getDueStatus } from "@/lib/utils";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 
 interface CalendarViewProps {
@@ -46,16 +47,38 @@ export function CalendarView({
 
   const scheduled = allTasks.filter((item) => Boolean(item.task.dueDate));
   const unscheduled = allTasks.filter((item) => !item.task.dueDate);
+  const overdueScheduled = scheduled.filter(
+    (item) => getDueStatus(item.task.dueDate, item.isDone) === "overdue"
+  );
 
   const monthStart = startOfMonth(month);
   const gridStart = startOfWeek(monthStart);
   const gridEnd = endOfWeek(endOfMonth(month));
   const days = eachDayOfInterval({ start: gridStart, end: gridEnd });
 
+  const dueThisMonth = scheduled.filter(
+    (item) =>
+      item.task.dueDate && isSameMonth(new Date(item.task.dueDate), month)
+  ).length;
+
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-lg font-semibold">{format(month, "MMMM yyyy")}</h2>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <h2 className="text-lg font-semibold">{format(month, "MMMM yyyy")}</h2>
+          <Badge variant="secondary" className="text-xs">
+            {dueThisMonth} due this month
+          </Badge>
+          {overdueScheduled.length > 0 && (
+            <Badge variant="destructive" className="text-xs">
+              <AlertTriangle className="mr-1 h-3 w-3" />
+              {overdueScheduled.length} overdue
+            </Badge>
+          )}
+          <span className="text-xs text-muted-foreground">
+            {unscheduled.length} unscheduled
+          </span>
+        </div>
         <div className="flex items-center gap-1.5">
           <Button
             type="button"
@@ -88,7 +111,7 @@ export function CalendarView({
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-lg border bg-card">
+      <div key={month.toISOString()} className="animate-fade-in overflow-x-auto rounded-xl border bg-card shadow-xs">
         <div className="min-w-[700px]">
           <div className="grid grid-cols-7 border-b bg-muted/40 text-center text-xs font-medium text-muted-foreground">
             {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
@@ -115,7 +138,10 @@ export function CalendarView({
                     !inMonth && "bg-muted/20 text-muted-foreground"
                   )}
                 >
-                  <div className="mb-1 flex justify-end">
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className="text-[10px] text-muted-foreground">
+                      {dayTasks.length > 0 ? `${dayTasks.length}` : ""}
+                    </span>
                     <span
                       className={cn(
                         "flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium",
@@ -126,22 +152,26 @@ export function CalendarView({
                     </span>
                   </div>
                   <div className="space-y-1">
-                    {dayTasks.map(({ task, isDone }) => {
+                    {dayTasks.map(({ task, isDone, columnName }) => {
                       const meta = PRIORITY_META[task.priority];
+                      const status = getDueStatus(task.dueDate, isDone);
                       return (
                         <button
                           key={task.id}
                           type="button"
                           onClick={() => onSelectTask(task)}
+                          title={`${projectKey}-${task.number}: ${task.title} (${columnName})`}
                           className={cn(
-                            "flex w-full items-center gap-1.5 rounded border bg-background px-1.5 py-1 text-left text-[11px] hover:border-primary/50 cursor-pointer",
+                            "flex w-full items-center gap-1.5 rounded border bg-background px-1.5 py-1 text-left text-[11px] transition-all duration-150 hover:-translate-y-px hover:border-primary/50 hover:shadow-xs cursor-pointer",
+                            status === "overdue" &&
+                              "border-destructive/50 bg-destructive/5 text-destructive",
                             isDone && "opacity-60 line-through"
                           )}
                         >
                           <span
                             className={cn(
                               "h-1.5 w-1.5 shrink-0 rounded-full",
-                              meta.dotClass
+                              status === "overdue" ? "bg-destructive" : meta.dotClass
                             )}
                           />
                           <span className="truncate font-medium">
@@ -164,21 +194,27 @@ export function CalendarView({
             Unscheduled Tasks ({unscheduled.length})
           </p>
           <div className="flex flex-wrap gap-2">
-            {unscheduled.map(({ task }) => (
-              <button
-                key={task.id}
-                type="button"
-                onClick={() => onSelectTask(task)}
-                className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs hover:border-primary/50 cursor-pointer"
-              >
-                <span className="font-mono text-muted-foreground">
-                  {projectKey}-{task.number}
-                </span>
-                <span className="max-w-[200px] truncate font-medium">
-                  {task.title}
-                </span>
-              </button>
-            ))}
+            {unscheduled.map(({ task }) => {
+              const meta = PRIORITY_META[task.priority];
+              return (
+                <button
+                  key={task.id}
+                  type="button"
+                  onClick={() => onSelectTask(task)}
+                  className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2.5 py-1 text-xs hover:border-primary/50 cursor-pointer"
+                >
+                  <span
+                    className={cn("h-1.5 w-1.5 rounded-full", meta.dotClass)}
+                  />
+                  <span className="font-mono text-muted-foreground">
+                    {projectKey}-{task.number}
+                  </span>
+                  <span className="max-w-[200px] truncate font-medium">
+                    {task.title}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

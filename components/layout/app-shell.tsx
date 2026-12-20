@@ -4,12 +4,18 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  Activity,
+  Code2,
   FolderKanban,
+  Layers,
   LayoutDashboard,
+  ListTodo,
   LogOut,
   Menu,
   Settings,
+  ShieldCheck,
   UserCog,
+  Users,
   X,
 } from "lucide-react";
 import { logoutAction } from "@/actions/auth";
@@ -33,6 +39,7 @@ import {
   NotificationItem,
   NotificationsPopover,
 } from "@/components/layout/notifications-popover";
+import { FocusTimer } from "@/components/layout/focus-timer";
 import { ProfileDialog } from "@/components/layout/profile-dialog";
 import { ShortcutsDialog } from "@/components/layout/shortcuts-dialog";
 import {
@@ -85,12 +92,12 @@ export function AppShell({
       <div className="flex items-center justify-between">
         <Link
           href={`/${currentWorkspace.slug}`}
-          className="flex items-center gap-2 font-semibold tracking-tight"
+          className="group flex items-center gap-2 font-semibold tracking-tight"
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground">
+          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-violet-600 text-xs font-bold text-primary-foreground shadow-sm shadow-primary/25 transition-transform duration-200 group-hover:scale-110 group-hover:-rotate-3">
             TF
           </span>
-          <span>TaskFlow</span>
+          <span className="transition-colors group-hover:text-primary">TaskFlow</span>
         </Link>
         <Button
           variant="ghost"
@@ -110,6 +117,7 @@ export function AppShell({
 
       <CommandPalette
         workspaceSlug={currentWorkspace.slug}
+        isAdmin={canManage}
         projects={projects}
         tasks={quickTasks}
       />
@@ -120,28 +128,103 @@ export function AppShell({
             href={`/${currentWorkspace.slug}`}
             onClick={() => setMobileOpen(false)}
             className={cn(
-              "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
+              "relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-all duration-150",
               pathname === `/${currentWorkspace.slug}`
-                ? "bg-accent text-accent-foreground"
-                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                ? "bg-accent text-accent-foreground shadow-xs before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-primary"
+                : "text-muted-foreground hover:translate-x-0.5 hover:bg-accent/60 hover:text-foreground"
             )}
           >
             <LayoutDashboard className="h-4 w-4" />
             <span>Dashboard</span>
           </Link>
           <Link
+            href={`/${currentWorkspace.slug}/tasks`}
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-all duration-150",
+              pathname === `/${currentWorkspace.slug}/tasks`
+                ? "bg-accent text-accent-foreground shadow-xs before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-primary"
+                : "text-muted-foreground hover:translate-x-0.5 hover:bg-accent/60 hover:text-foreground"
+            )}
+          >
+            <ListTodo className="h-4 w-4" />
+            <span>All Tasks</span>
+          </Link>
+          <Link
             href={`/${currentWorkspace.slug}/settings`}
             onClick={() => setMobileOpen(false)}
             className={cn(
-              "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
+              "relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-all duration-150",
               pathname === `/${currentWorkspace.slug}/settings`
-                ? "bg-accent text-accent-foreground"
-                : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                ? "bg-accent text-accent-foreground shadow-xs before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-primary"
+                : "text-muted-foreground hover:translate-x-0.5 hover:bg-accent/60 hover:text-foreground"
             )}
           >
             <Settings className="h-4 w-4" />
             <span>Workspace Settings</span>
           </Link>
+          {canManage && (
+            <div className="space-y-1 pt-2">
+              <div className="px-2.5 pb-1">
+                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Admin Portal
+                </span>
+              </div>
+              {[
+                {
+                  href: `/${currentWorkspace.slug}/admin`,
+                  label: "Overview & Directory",
+                  icon: ShieldCheck,
+                  exact: true,
+                },
+                {
+                  href: `/${currentWorkspace.slug}/admin/operations`,
+                  label: "Operations & Blockers",
+                  icon: Layers,
+                  exact: false,
+                },
+                {
+                  href: `/${currentWorkspace.slug}/admin/users`,
+                  label: "Users & Invites",
+                  icon: Users,
+                  exact: false,
+                },
+                {
+                  href: `/${currentWorkspace.slug}/admin/audit`,
+                  label: "Audit Log",
+                  icon: Activity,
+                  exact: false,
+                },
+                {
+                  href: `/${currentWorkspace.slug}/admin/code`,
+                  label: "Code Explorer",
+                  icon: Code2,
+                  exact: false,
+                },
+              ].map((item) => {
+                const Icon = item.icon;
+                const active = item.exact
+                  ? pathname === item.href
+                  : pathname.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    className={cn(
+                      "relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-all duration-150",
+                      active
+                        ? "bg-accent text-accent-foreground shadow-xs before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-primary"
+                        : "text-muted-foreground hover:translate-x-0.5 hover:bg-accent/60 hover:text-foreground"
+                    )}
+                  >
+                    <Icon className={cn("h-4 w-4", item.exact && "text-primary")} />
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         <div className="space-y-2">
@@ -172,14 +255,14 @@ export function AppShell({
                     href={href}
                     onClick={() => setMobileOpen(false)}
                     className={cn(
-                      "flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-colors",
+                      "group relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-all duration-150",
                       active
-                        ? "bg-accent text-accent-foreground"
-                        : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                        ? "bg-accent text-accent-foreground shadow-xs before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-primary"
+                        : "text-muted-foreground hover:translate-x-0.5 hover:bg-accent/60 hover:text-foreground"
                     )}
                   >
                     <span
-                      className="h-2.5 w-2.5 shrink-0 rounded-full"
+                      className="h-2.5 w-2.5 shrink-0 rounded-full transition-transform duration-200 group-hover:scale-125"
                       style={{ backgroundColor: project.color }}
                     />
                     <span className="truncate">{project.name}</span>
@@ -236,6 +319,7 @@ export function AppShell({
           </DropdownMenu>
 
           <div className="flex items-center gap-0.5">
+            <FocusTimer />
             <NotificationsPopover
               workspaceSlug={currentWorkspace.slug}
               items={notifications}
@@ -259,10 +343,10 @@ export function AppShell({
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-black/50"
+            className="animate-fade-in fixed inset-0 bg-black/50 backdrop-blur-[2px]"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 w-64 bg-background shadow-xl">
+          <aside className="animate-slide-in-left relative z-10 w-64 border-r bg-background shadow-2xl">
             {sidebarContent}
           </aside>
         </div>
@@ -292,7 +376,11 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 overflow-x-hidden p-4 sm:p-6">{children}</main>
+        <main className="relative flex-1 overflow-x-hidden p-4 sm:p-6">
+          <div key={pathname} className="animate-fade-up h-full">
+            {children}
+          </div>
+        </main>
       </div>
 
       <ProfileDialog

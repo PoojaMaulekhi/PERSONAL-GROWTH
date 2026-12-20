@@ -61,8 +61,8 @@ Every interaction in TaskFlow follows one strict, secure lifecycle:
     validators.ts           -> All Zod input schemas for every form and Server Action
     action-result.ts        -> Uniform ActionResult<T> response helper: ok(), fail()
     activity.ts             -> logActivity() audit logger for workspace & task timelines
-    board-types.ts          -> Shared TypeScript types & PRIORITY_META badge configuration
-    utils.ts                -> cn() class helper, slugify(), getInitials()
+    board-types.ts          -> Shared TypeScript types, PRIORITY_META, CATEGORY_META, ESTIMATE_POINTS, templates
+    utils.ts                -> cn(), slugify(), getInitials(), timezone-safe due date helpers, CSV/file download helpers
 
   /actions (All mutations live here — no client direct DB access)
     auth.ts                 -> registerAction, loginAction, logoutAction, updateProfileAction, changePasswordAction
@@ -79,6 +79,7 @@ Every interaction in TaskFlow follows one strict, secure lifecycle:
     globals.css             -> Tailwind v4 CSS variables (light & dark themes)
     middleware.ts           -> Auth route protection
     /api/auth/[...nextauth]/route.ts -> Auth.js HTTP handlers
+    /api/workspaces/[slug]/export/route.ts -> Authenticated workspace JSON backup export endpoint
     /(auth)
       login/page.tsx        -> Sign in screen
       register/page.tsx     -> Sign up screen
@@ -173,6 +174,40 @@ Every interaction in TaskFlow follows one strict, secure lifecycle:
     - CSV Export, Inbox Notifications Bell, Keyboard Shortcuts (?)
     - Account Settings (name & password update)
     - Dashboard analytics (completion %, project health, priority breakdown, team workload)
+
+
+  [Phase 7] Rich Details, Analytics & Data Portability
+    - Timezone-safe due date helpers (overdue, due today, due soon, upcoming)
+    - Project progress summary strip, Due date filters & multi-criteria Sorting
+    - Enhanced Quick Create Task modal (estimate, due date, labels)
+    - Collapsible List View groups, column story-point sums & bottom "+ Add task"
+    - Calendar View monthly stats & overdue task highlighting
+    - Rich Task Detail modal (copy key, Mark as Done, markdown templates, Complete/Uncheck all subtasks, Ctrl+Enter comments, creator/created/updated metadata)
+    - Upgraded MarkdownRenderer (tables, blockquotes, checkboxes, hr, strikethrough)
+    - Project CSV/JSON exports + authenticated GET /api/workspaces/[slug]/export backup route
+    - Dashboard upgrades (stacked status bar, 7d velocity, subtasks %, comments, unassigned, Due Soon, Label usage, accurate overdue count)
+    - Grouped Command Palette, counted/grouped Notifications Inbox, enriched Workspace Settings (overview metrics, member join dates, invite expiry, label counts)
+
+  [Phase 8] Sprints, Dependencies, Attachments & Webhooks (Prisma Schema Upgrade)
+    - Sprint / Cycle management (PLANNED | ACTIVE | COMPLETED), rollover on complete, active banner & filter
+    - TaskDependency (Blocked by / Blocks) with direct cycle guard & live "Blocked" badges
+    - Attachment links (validated http/https URLs) with paperclip counts & task detail manager
+    - Outgoing Webhooks (lib/webhooks.ts + actions/webhook.ts) with HMAC-SHA256 signing & test ping UI
+    - Updated prisma/seed.ts with demo sprints, blocker link, attachment, and sample webhook
+
+  [Phase 9] Motion System & RBAC Admin Portal
+    - GPU-accelerated CSS motion engine in app/globals.css + animated Radix primitives
+    - Split-screen animated Aurora Auth hero (components/auth/auth-shell.tsx)
+    - Animated AppShell transitions, Dashboard progress bars, Kanban/List/Calendar cross-fades
+    - Workspace Admin Portal (/[slug]/admin) with Overview & All-Pages Directory, Operations Hub (/operations), Users/Roles/Invites Console (/users), and Audit Log Explorer (/audit)
+
+  [Phase 10] Code Explorer, Live Preview, SVG Charts, All Tasks & Focus Timer
+    - Allowlisted Source Code Reader API (GET /api/admin/source) with OWNER/ADMIN guard
+    - IDE-style Code Explorer (/[slug]/admin/code) with safe syntax highlighting, Find in file, Copy, Download & Live Preview
+    - Live responsive PagePreviewDialog (Desktop/Tablet/Mobile) + inline Live|Code tab toggle
+    - Interactive SVG Analytics Charts (Donut + stacked Project Breakdown) on Dashboard
+    - Cross-project All Tasks Explorer (/[slug]/tasks) with Blocked filter & CSV export
+    - Pomodoro Focus Timer widget in AppShell + animated custom 404 page (app/not-found.tsx)
 
 
 6. HOW TO EXTEND THIS CODEBASE SAFELY

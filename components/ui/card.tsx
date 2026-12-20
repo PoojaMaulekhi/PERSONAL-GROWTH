@@ -5,7 +5,7 @@ function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-lg border bg-card text-card-foreground shadow-xs",
+        "rounded-xl border bg-card text-card-foreground shadow-xs transition-all duration-200",
         className
       )}
       {...props}

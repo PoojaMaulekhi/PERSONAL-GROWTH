@@ -81,9 +81,9 @@ export function AuthForm({ mode, callbackUrl = "/", oauth }: AuthFormProps) {
   }
 
   return (
-    <Card className="w-full max-w-md border-border/70">
+    <Card className="glass-surface w-full max-w-md border-border/70 shadow-xl shadow-black/5 dark:shadow-black/30">
       <CardHeader className="space-y-2 text-center">
-        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+        <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-violet-600 text-primary-foreground shadow-md shadow-primary/30 transition-transform duration-300 hover:scale-105 hover:rotate-3">
           <Layers className="h-5 w-5" />
         </div>
         <CardTitle className="text-xl">
@@ -185,7 +185,7 @@ export function AuthForm({ mode, callbackUrl = "/", oauth }: AuthFormProps) {
         </form>
 
         {!isRegister && (
-          <div className="rounded-md border bg-muted/40 p-3 text-xs">
+          <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs transition-colors hover:border-primary/40">
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="font-medium text-foreground">Demo Workspace Account</p>

@@ -41,10 +41,13 @@ export function OnboardingWorkspace({ userEmail }: { userEmail: string }) {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
-      <Card className="w-full max-w-md">
+    <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-background p-4">
+      <div className="bg-dot-grid pointer-events-none absolute inset-0 opacity-50" />
+      <div className="animate-aurora pointer-events-none absolute -left-32 -top-32 h-[380px] w-[380px] rounded-full bg-primary/25 blur-3xl" />
+      <div className="animate-aurora-slow pointer-events-none absolute -bottom-32 -right-28 h-[420px] w-[420px] rounded-full bg-violet-500/20 blur-3xl" />
+      <Card className="glass-surface animate-fade-up relative z-10 w-full max-w-md shadow-xl">
         <CardHeader className="text-center">
-          <div className="mx-auto mb-2 flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+          <div className="mx-auto mb-2 flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-violet-600 text-primary-foreground shadow-md shadow-primary/30 transition-transform duration-300 hover:scale-105 hover:rotate-3">
             <Layers className="h-5 w-5" />
           </div>
           <CardTitle>Create your first workspace</CardTitle>

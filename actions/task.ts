@@ -5,6 +5,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireWorkspaceRole } from "@/lib/auth-guard";
 import { logActivity } from "@/lib/activity";
+import { dispatchWebhookEvent } from "@/lib/webhooks";
 import {
   bulkDeleteTasksSchema,
   bulkUpdateTasksSchema,
@@ -41,6 +42,14 @@ export async function createTaskAction(
     });
     if (!column) return fail("Column not found in this project.");
 
+    if (parsed.data.sprintId) {
+      const sprint = await db.sprint.findUnique({
+        where: { id: parsed.data.sprintId, projectId: project.id },
+        select: { id: true },
+      });
+      if (!sprint) return fail("Sprint not found in this project.");
+    }
+
     const task = await db.$transaction(async (tx) => {
       const [maxNum, maxOrder] = await Promise.all([
         tx.task.aggregate({
@@ -57,6 +66,7 @@ export async function createTaskAction(
         data: {
           projectId: project.id,
           columnId: column.id,
+          sprintId: parsed.data.sprintId ?? null,
           creatorId: user.id,
           number: (maxNum._max.number ?? 0) + 1,
           order: (maxOrder._max.order ?? -1) + 1,
@@ -80,6 +90,15 @@ export async function createTaskAction(
       taskId: task.id,
       actorId: user.id,
       metadata: { title: task.title, key: `${project.key}-${task.number}` },
+    });
+
+    void dispatchWebhookEvent(workspace.id, "task.created", {
+      taskId: task.id,
+      key: `${project.key}-${task.number}`,
+      title: task.title,
+      priority: task.priority,
+      projectId: project.id,
+      sprintId: task.sprintId,
     });
 
     revalidatePath(`/${workspace.slug}`);
@@ -117,6 +136,13 @@ export async function updateTaskAction(
       if (!col) return fail("Invalid target column.");
     }
 
+    if (parsed.data.sprintId) {
+      const sp = await db.sprint.findUnique({
+        where: { id: parsed.data.sprintId, projectId: existing.project.id },
+      });
+      if (!sp) return fail("Invalid target sprint.");
+    }
+
     await db.task.update({
       where: { id: existing.id },
       data: {
@@ -128,6 +154,8 @@ export async function updateTaskAction(
         assigneeId:
           parsed.data.assigneeId === undefined ? undefined : parsed.data.assigneeId,
         columnId: parsed.data.columnId,
+        sprintId:
+          parsed.data.sprintId === undefined ? undefined : parsed.data.sprintId,
         dueDate:
           parsed.data.dueDate === undefined
             ? undefined
@@ -151,6 +179,13 @@ export async function updateTaskAction(
         title: parsed.data.title ?? existing.title,
         key: `${existing.project.key}-${existing.number}`,
       },
+    });
+
+    void dispatchWebhookEvent(workspace.id, "task.updated", {
+      taskId: existing.id,
+      key: `${existing.project.key}-${existing.number}`,
+      title: parsed.data.title ?? existing.title,
+      projectId: existing.project.id,
     });
 
     revalidatePath(`/${workspace.slug}`);
@@ -233,6 +268,14 @@ export async function moveTaskAction(
           toColumn: targetCol.name,
         },
       });
+
+      void dispatchWebhookEvent(workspace.id, "task.moved", {
+        taskId: task.id,
+        key: `${project.key}-${task.number}`,
+        fromColumn: task.column.name,
+        toColumn: targetCol.name,
+        projectId: project.id,
+      });
     }
 
     revalidatePath(`/${workspace.slug}`);
@@ -269,6 +312,11 @@ export async function deleteTaskAction(
     }
 
     await db.task.delete({ where: { id: task.id } });
+
+    void dispatchWebhookEvent(workspace.id, "task.deleted", {
+      taskId: task.id,
+      projectId: task.project.id,
+    });
 
     revalidatePath(`/${workspace.slug}`);
     revalidatePath(`/${workspace.slug}/projects/${task.project.id}`);
@@ -391,6 +439,13 @@ export async function bulkUpdateTasksAction(
       if (!col) return fail("Target column not found.");
     }
 
+    if (parsed.data.sprintId) {
+      const sp = await db.sprint.findUnique({
+        where: { id: parsed.data.sprintId, projectId: project.id },
+      });
+      if (!sp) return fail("Target sprint not found.");
+    }
+
     const result = await db.task.updateMany({
       where: {
         id: { in: parsed.data.taskIds },
@@ -399,6 +454,9 @@ export async function bulkUpdateTasksAction(
       data: {
         ...(parsed.data.columnId !== undefined
           ? { columnId: parsed.data.columnId }
+          : {}),
+        ...(parsed.data.sprintId !== undefined
+          ? { sprintId: parsed.data.sprintId }
           : {}),
         ...(parsed.data.priority !== undefined
           ? { priority: parsed.data.priority }

@@ -3,18 +3,35 @@
 import * as React from "react";
 import { format, formatDistanceToNow } from "date-fns";
 import {
+  Ban,
   Check,
+  CheckCheck,
+  CheckCircle2,
   CheckSquare,
+  Clock,
   Copy,
+  ExternalLink,
+  FileText,
+  GitBranch,
   Link2,
   Loader2,
+  Paperclip,
   Plus,
   Send,
   Square,
   Trash2,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  addAttachmentAction,
+  deleteAttachmentAction,
+} from "@/actions/attachment";
 import { createCommentAction, deleteCommentAction } from "@/actions/comment";
+import {
+  addDependencyAction,
+  removeDependencyAction,
+} from "@/actions/dependency";
 import {
   createSubtaskAction,
   deleteSubtaskAction,
@@ -28,12 +45,25 @@ import {
 import {
   BoardColumn,
   BoardLabel,
+  BoardSprint,
   BoardTask,
   BoardUser,
+  ColumnCategoryValue,
+  ESTIMATE_POINTS,
+  PRIORITY_META,
   PriorityValue,
+  TASK_DESCRIPTION_TEMPLATES,
 } from "@/lib/board-types";
-import { cn, getInitials } from "@/lib/utils";
+import {
+  cn,
+  getDaysDeltaLabel,
+  getDueStatus,
+  getInitials,
+  parseDateInputToIso,
+  toDateInputValue,
+} from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -54,10 +84,20 @@ import { Separator } from "@/components/ui/separator";
 import { Textarea } from "@/components/ui/textarea";
 import { MarkdownRenderer } from "@/components/task/markdown-renderer";
 
+interface ProjectTaskOption {
+  id: string;
+  number: number;
+  title: string;
+  columnCategory: ColumnCategoryValue;
+  columnName: string;
+}
+
 interface TaskDetailSheetProps {
   task: BoardTask | null;
   projectKey: string;
   columns: BoardColumn[];
+  sprints: BoardSprint[];
+  projectTasks: ProjectTaskOption[];
   members: BoardUser[];
   labels: BoardLabel[];
   currentUserId: string;
@@ -67,8 +107,6 @@ interface TaskDetailSheetProps {
   onTaskUpdated: (updated: BoardTask) => void;
   onTaskDeleted: (taskId: string) => void;
 }
-
-const ESTIMATE_POINTS = [0, 1, 2, 3, 5, 8, 13];
 
 function formatTaskActivity(
   type: string,
@@ -83,6 +121,10 @@ function formatTaskActivity(
       return `moved from ${String(metadata?.fromColumn ?? "")} to ${String(metadata?.toColumn ?? "")}`;
     case "COMMENT_ADDED":
       return "added a comment";
+    case "DEPENDENCY_ADDED":
+      return `added blocker ${String(metadata?.blockerKey ?? "")}`;
+    case "ATTACHMENT_ADDED":
+      return `attached "${String(metadata?.attachmentName ?? "link")}"`;
     default:
       return "updated this task";
   }
@@ -92,6 +134,8 @@ export function TaskDetailSheet({
   task,
   projectKey,
   columns,
+  sprints,
+  projectTasks,
   members,
   labels,
   currentUserId,
@@ -108,11 +152,17 @@ export function TaskDetailSheet({
   );
   const [subtaskTitle, setSubtaskTitle] = React.useState("");
   const [addingSubtask, setAddingSubtask] = React.useState(false);
+  const [blockerTaskId, setBlockerTaskId] = React.useState<string>("");
+  const [addingDep, setAddingDep] = React.useState(false);
+  const [attName, setAttName] = React.useState("");
+  const [attUrl, setAttUrl] = React.useState("");
+  const [addingAtt, setAddingAtt] = React.useState(false);
   const [commentText, setCommentText] = React.useState("");
   const [activeTab, setActiveTab] = React.useState<"comments" | "activity">(
     "comments"
   );
   const [copiedLink, setCopiedLink] = React.useState(false);
+  const [copiedKey, setCopiedKey] = React.useState(false);
   const [duplicating, setDuplicating] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [commenting, setCommenting] = React.useState(false);
@@ -120,6 +170,14 @@ export function TaskDetailSheet({
   if (!task) return null;
 
   const activeTask = task;
+  const taskKey = `${projectKey}-${activeTask.number}`;
+  const currentColumn = columns.find((c) => c.id === activeTask.columnId);
+  const doneColumn = columns.find((c) => c.category === "DONE");
+  const isDone = currentColumn?.category === "DONE";
+  const dueStatus = getDueStatus(activeTask.dueDate, isDone);
+  const dueDelta = getDaysDeltaLabel(activeTask.dueDate);
+  const priorityMeta = PRIORITY_META[activeTask.priority];
+
   const completedSubtasks = activeTask.subtasks.filter((s) => s.completed).length;
   const subtaskPct =
     activeTask.subtasks.length > 0
@@ -133,6 +191,7 @@ export function TaskDetailSheet({
     estimate?: number | null;
     assigneeId?: string | null;
     columnId?: string;
+    sprintId?: string | null;
     dueDate?: string | null;
     labelIds?: string[];
   }) {
@@ -168,8 +227,11 @@ export function TaskDetailSheet({
           patch.assigneeId === undefined ? activeTask.assigneeId : patch.assigneeId,
         assignee: nextAssignee,
         columnId: patch.columnId ?? activeTask.columnId,
+        sprintId:
+          patch.sprintId === undefined ? activeTask.sprintId : patch.sprintId,
         dueDate: patch.dueDate === undefined ? activeTask.dueDate : patch.dueDate,
         labels: nextLabels,
+        updatedAt: new Date().toISOString(),
       });
       toast.success("Task updated");
     } finally {
@@ -227,6 +289,27 @@ export function TaskDetailSheet({
     }
   }
 
+  async function handleToggleAllSubtasks(completed: boolean) {
+    const targets = activeTask.subtasks.filter((s) => s.completed !== completed);
+    if (targets.length === 0) return;
+
+    const prevSubtasks = activeTask.subtasks;
+    onTaskUpdated({
+      ...activeTask,
+      subtasks: activeTask.subtasks.map((s) => ({ ...s, completed })),
+    });
+
+    const results = await Promise.all(
+      targets.map((s) =>
+        toggleSubtaskAction({ subtaskId: s.id, completed })
+      )
+    );
+    if (results.some((r) => !r.ok)) {
+      onTaskUpdated({ ...activeTask, subtasks: prevSubtasks });
+      toast.error("Failed to update some subtasks");
+    }
+  }
+
   async function handleDeleteSubtask(subtaskId: string) {
     const res = await deleteSubtaskAction(subtaskId);
     if (!res.ok) {
@@ -239,9 +322,102 @@ export function TaskDetailSheet({
     });
   }
 
-  async function handleAddComment(e: React.FormEvent) {
+  async function handleAddBlocker() {
+    if (!blockerTaskId) return;
+    setAddingDep(true);
+    try {
+      const res = await addDependencyAction({
+        blockedTaskId: activeTask.id,
+        blockerTaskId,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      const target = projectTasks.find((t) => t.id === blockerTaskId);
+      if (target) {
+        onTaskUpdated({
+          ...activeTask,
+          blockedBy: [
+            ...activeTask.blockedBy,
+            {
+              id: res.data.id,
+              blockerId: target.id,
+              blockedId: activeTask.id,
+              task: {
+                id: target.id,
+                number: target.number,
+                title: target.title,
+                projectKey,
+                columnCategory: target.columnCategory,
+                columnName: target.columnName,
+              },
+            },
+          ],
+        });
+      }
+      setBlockerTaskId("");
+      toast.success("Blocker linked");
+    } finally {
+      setAddingDep(false);
+    }
+  }
+
+  async function handleRemoveDependency(depId: string) {
+    const res = await removeDependencyAction(depId);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    onTaskUpdated({
+      ...activeTask,
+      blockedBy: activeTask.blockedBy.filter((d) => d.id !== depId),
+      blocking: activeTask.blocking.filter((d) => d.id !== depId),
+    });
+    toast.success("Dependency removed");
+  }
+
+  async function handleAddAttachment(e: React.FormEvent) {
     e.preventDefault();
-    if (!commentText.trim()) return;
+    if (!attName.trim() || !attUrl.trim()) return;
+    setAddingAtt(true);
+    try {
+      const res = await addAttachmentAction({
+        taskId: activeTask.id,
+        name: attName.trim(),
+        url: attUrl.trim(),
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      onTaskUpdated({
+        ...activeTask,
+        attachments: [res.data, ...activeTask.attachments],
+      });
+      setAttName("");
+      setAttUrl("");
+      toast.success("Attachment added");
+    } finally {
+      setAddingAtt(false);
+    }
+  }
+
+  async function handleDeleteAttachment(attId: string) {
+    const res = await deleteAttachmentAction(attId);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    onTaskUpdated({
+      ...activeTask,
+      attachments: activeTask.attachments.filter((a) => a.id !== attId),
+    });
+    toast.success("Attachment removed");
+  }
+
+  async function submitComment() {
+    if (!commentText.trim() || commenting) return;
     setCommenting(true);
     try {
       const res = await createCommentAction({
@@ -260,6 +436,11 @@ export function TaskDetailSheet({
     } finally {
       setCommenting(false);
     }
+  }
+
+  async function handleAddComment(e: React.FormEvent) {
+    e.preventDefault();
+    await submitComment();
   }
 
   async function handleDeleteComment(commentId: string) {
@@ -286,6 +467,14 @@ export function TaskDetailSheet({
     onClose();
   }
 
+  async function handleCopyKey() {
+    if (typeof navigator === "undefined" || !navigator.clipboard) return;
+    await navigator.clipboard.writeText(taskKey);
+    setCopiedKey(true);
+    toast.success(`Copied ${taskKey}`);
+    setTimeout(() => setCopiedKey(false), 2000);
+  }
+
   async function handleCopyLink() {
     if (typeof window === "undefined") return;
     const url = new URL(window.location.href);
@@ -305,27 +494,69 @@ export function TaskDetailSheet({
         return;
       }
       toast.success(`Duplicated as ${projectKey}-${res.data.number}`);
-      onTaskUpdated(activeTask);
       onOpenTask(res.data.id);
     } finally {
       setDuplicating(false);
     }
   }
 
+  function applyTemplate(markdown: string) {
+    if (description.trim() && !confirm("Replace current description with template?")) {
+      return;
+    }
+    setDescription(markdown);
+    setPreviewDesc(false);
+  }
+
   const canDeleteTask = canDeleteAny || activeTask.creatorId === currentUserId;
-  const dueDateValue = activeTask.dueDate
-    ? activeTask.dueDate.slice(0, 10)
-    : "";
+  const dueDateValue = toDateInputValue(activeTask.dueDate);
+  const creatorDisplay =
+    activeTask.creator?.name || activeTask.creator?.email || "Teammate";
 
   return (
     <Dialog open={Boolean(task)} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader className="space-y-2 pr-6">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-mono text-xs text-muted-foreground">
-              {projectKey}-{activeTask.number}
-            </span>
-            <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyKey}
+                className="inline-flex items-center gap-1 rounded bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
+                title="Copy task key"
+              >
+                {copiedKey ? (
+                  <Check className="h-3 w-3 text-emerald-500" />
+                ) : null}
+                {taskKey}
+              </button>
+              {activeTask.priority !== "NONE" && (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-medium",
+                    priorityMeta.badgeClass
+                  )}
+                >
+                  <span
+                    className={cn("h-1.5 w-1.5 rounded-full", priorityMeta.dotClass)}
+                  />
+                  {priorityMeta.label}
+                </span>
+              )}
+              {dueStatus !== "none" && dueDelta && (
+                <Badge
+                  variant={dueStatus === "overdue" ? "destructive" : "secondary"}
+                  className={cn(
+                    "text-[10px]",
+                    dueStatus === "today" &&
+                      "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+                  )}
+                >
+                  {dueDelta}
+                </Badge>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
               <Button
                 type="button"
                 variant="ghost"
@@ -368,7 +599,7 @@ export function TaskDetailSheet({
             </div>
           </div>
           <DialogTitle className="sr-only">
-            {projectKey}-{activeTask.number} {activeTask.title}
+            {taskKey} {activeTask.title}
           </DialogTitle>
           <Input
             value={title}
@@ -376,6 +607,11 @@ export function TaskDetailSheet({
             onBlur={() => {
               if (title.trim() && title.trim() !== activeTask.title) {
                 savePatch({ title: title.trim() });
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.currentTarget.blur();
               }
             }}
             className="text-lg font-semibold"
@@ -387,7 +623,7 @@ export function TaskDetailSheet({
           {/* Main column: Description, Subtasks, Comments & Activity */}
           <div className="space-y-5 md:col-span-2">
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label>Description (Markdown)</Label>
                 <div className="flex items-center gap-1">
                   <Button
@@ -412,7 +648,7 @@ export function TaskDetailSheet({
               {previewDesc ? (
                 <div
                   onClick={() => setPreviewDesc(false)}
-                  className="min-h-[90px] cursor-pointer rounded-md border bg-muted/20 p-3"
+                  className="min-h-[90px] cursor-pointer rounded-md border bg-muted/20 p-3 transition-colors hover:border-primary/40"
                 >
                   {description.trim() ? (
                     <MarkdownRenderer content={description} />
@@ -424,25 +660,57 @@ export function TaskDetailSheet({
                 </div>
               ) : (
                 <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                      <FileText className="h-3 w-3" />
+                      Templates:
+                    </span>
+                    {TASK_DESCRIPTION_TEMPLATES.map((tpl) => (
+                      <button
+                        key={tpl.id}
+                        type="button"
+                        onClick={() => applyTemplate(tpl.markdown)}
+                        className="rounded border bg-muted/40 px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground cursor-pointer"
+                      >
+                        {tpl.label}
+                      </button>
+                    ))}
+                  </div>
                   <Textarea
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    rows={5}
-                    placeholder="Supports **bold**, lists, `code`, and links..."
+                    rows={6}
+                    placeholder="Supports **bold**, lists, task checkboxes (- [ ]), tables, `code`, blockquotes, and links..."
                   />
-                  <div className="flex justify-end gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      disabled={saving}
-                      onClick={() => {
-                        savePatch({ description });
-                        setPreviewDesc(true);
-                      }}
-                    >
-                      {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Save description
-                    </Button>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] text-muted-foreground">
+                      GitHub-Flavored Markdown supported
+                    </span>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => {
+                          setDescription(activeTask.description ?? "");
+                          setPreviewDesc(true);
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={saving}
+                        onClick={() => {
+                          savePatch({ description });
+                          setPreviewDesc(true);
+                        }}
+                      >
+                        {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Save description
+                      </Button>
+                    </div>
                   </div>
                 </div>
               )}
@@ -452,21 +720,40 @@ export function TaskDetailSheet({
 
             {/* Subtasks Checklist */}
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label>
                   Subtasks ({completedSubtasks}/{activeTask.subtasks.length})
                 </Label>
                 {activeTask.subtasks.length > 0 && (
-                  <span className="text-xs text-muted-foreground">
-                    {subtaskPct}%
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleToggleAllSubtasks(
+                          completedSubtasks < activeTask.subtasks.length
+                        )
+                      }
+                      className="inline-flex items-center gap-1 text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      <CheckCheck className="h-3.5 w-3.5" />
+                      {completedSubtasks < activeTask.subtasks.length
+                        ? "Complete all"
+                        : "Uncheck all"}
+                    </button>
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {subtaskPct}%
+                    </span>
+                  </div>
                 )}
               </div>
 
               {activeTask.subtasks.length > 0 && (
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
                   <div
-                    className="h-full bg-primary transition-all"
+                    className={cn(
+                      "h-full transition-all",
+                      subtaskPct === 100 ? "bg-emerald-500" : "bg-primary"
+                    )}
                     style={{ width: `${subtaskPct}%` }}
                   />
                 </div>
@@ -486,7 +773,7 @@ export function TaskDetailSheet({
                       className="flex min-w-0 flex-1 items-center gap-2 text-left cursor-pointer"
                     >
                       {subtask.completed ? (
-                        <CheckSquare className="h-4 w-4 shrink-0 text-primary" />
+                        <CheckSquare className="h-4 w-4 shrink-0 text-emerald-500" />
                       ) : (
                         <Square className="h-4 w-4 shrink-0 text-muted-foreground" />
                       )}
@@ -532,6 +819,203 @@ export function TaskDetailSheet({
 
             <Separator />
 
+            {/* Dependencies / Blockers */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-1.5">
+                <GitBranch className="h-3.5 w-3.5 text-muted-foreground" />
+                <Label>
+                  Dependencies ({activeTask.blockedBy.length + activeTask.blocking.length})
+                </Label>
+              </div>
+
+              {activeTask.blockedBy.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-medium text-destructive">
+                    Blocked by
+                  </p>
+                  {activeTask.blockedBy.map((dep) => (
+                    <div
+                      key={dep.id}
+                      className="flex items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-2.5 py-1.5 text-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onOpenTask(dep.task.id)}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left hover:underline cursor-pointer"
+                      >
+                        <Ban className="h-3.5 w-3.5 shrink-0 text-destructive" />
+                        <span className="font-mono text-muted-foreground">
+                          {dep.task.projectKey}-{dep.task.number}
+                        </span>
+                        <span className="truncate font-medium">
+                          {dep.task.title}
+                        </span>
+                        <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
+                          {dep.task.columnName}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveDependency(dep.id)}
+                        className="text-muted-foreground hover:text-destructive cursor-pointer"
+                        aria-label="Remove blocker"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {activeTask.blocking.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-medium text-muted-foreground">
+                    Blocking
+                  </p>
+                  {activeTask.blocking.map((dep) => (
+                    <div
+                      key={dep.id}
+                      className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onOpenTask(dep.task.id)}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left hover:underline cursor-pointer"
+                      >
+                        <span className="font-mono text-muted-foreground">
+                          {dep.task.projectKey}-{dep.task.number}
+                        </span>
+                        <span className="truncate font-medium">
+                          {dep.task.title}
+                        </span>
+                        <span className="ml-auto shrink-0 text-[10px] text-muted-foreground">
+                          {dep.task.columnName}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveDependency(dep.id)}
+                        className="text-muted-foreground hover:text-destructive cursor-pointer"
+                        aria-label="Remove blocking link"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex gap-2">
+                <Select value={blockerTaskId} onValueChange={setBlockerTaskId}>
+                  <SelectTrigger className="h-8 flex-1 text-xs">
+                    <SelectValue placeholder="Add a blocker task..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {projectTasks
+                      .filter(
+                        (pt) =>
+                          pt.id !== activeTask.id &&
+                          !activeTask.blockedBy.some((b) => b.blockerId === pt.id)
+                      )
+                      .map((pt) => (
+                        <SelectItem key={pt.id} value={pt.id}>
+                          {projectKey}-{pt.number} · {pt.title}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={!blockerTaskId || addingDep}
+                  onClick={handleAddBlocker}
+                >
+                  {addingDep ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="h-3.5 w-3.5" />
+                  )}
+                  Link
+                </Button>
+              </div>
+            </div>
+
+            <Separator />
+
+            {/* Attachments & Links */}
+            <div className="space-y-3">
+              <div className="flex items-center gap-1.5">
+                <Paperclip className="h-3.5 w-3.5 text-muted-foreground" />
+                <Label>Attachments & Links ({activeTask.attachments.length})</Label>
+              </div>
+
+              {activeTask.attachments.length > 0 && (
+                <div className="space-y-1.5">
+                  {activeTask.attachments.map((att) => (
+                    <div
+                      key={att.id}
+                      className="flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5 text-xs"
+                    >
+                      <a
+                        href={att.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex min-w-0 flex-1 items-center gap-2 hover:text-primary hover:underline"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        <span className="truncate font-medium">{att.name}</span>
+                        <span className="hidden truncate text-[10px] text-muted-foreground sm:inline">
+                          {att.url}
+                        </span>
+                      </a>
+                      {(att.uploadedBy.id === currentUserId || canDeleteAny) && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAttachment(att.id)}
+                          className="text-muted-foreground hover:text-destructive cursor-pointer"
+                          aria-label={`Remove attachment ${att.name}`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <form onSubmit={handleAddAttachment} className="grid gap-2 sm:grid-cols-[1fr_1.4fr_auto]">
+                <Input
+                  value={attName}
+                  onChange={(e) => setAttName(e.target.value)}
+                  placeholder="Label (e.g. Figma spec)"
+                  className="h-8 text-xs"
+                />
+                <Input
+                  type="url"
+                  value={attUrl}
+                  onChange={(e) => setAttUrl(e.target.value)}
+                  placeholder="https://..."
+                  className="h-8 text-xs"
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  variant="outline"
+                  disabled={addingAtt || !attName.trim() || !attUrl.trim()}
+                >
+                  {addingAtt ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="h-3.5 w-3.5" />
+                  )}
+                  Add
+                </Button>
+              </form>
+            </div>
+
+            <Separator />
+
             {/* Comments & Activity Tabs */}
             <div className="space-y-3">
               <div className="flex items-center gap-2 border-b pb-2">
@@ -556,62 +1040,80 @@ export function TaskDetailSheet({
               {activeTab === "comments" ? (
                 <>
                   <div className="space-y-3">
-                    {activeTask.comments.map((comment) => (
-                      <div key={comment.id} className="rounded-md border p-3 text-sm">
-                        <div className="mb-1.5 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <Avatar className="h-6 w-6">
-                              {comment.author.image && (
-                                <AvatarImage
-                                  src={comment.author.image}
-                                  alt={comment.author.name || comment.author.email}
-                                />
-                              )}
-                              <AvatarFallback className="text-[10px]">
-                                {getInitials(comment.author.name, comment.author.email)}
-                              </AvatarFallback>
-                            </Avatar>
-                            <span className="font-medium">
-                              {comment.author.name || comment.author.email}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              {format(new Date(comment.createdAt), "MMM d, h:mm a")}
-                            </span>
+                    {activeTask.comments.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        No comments yet. Start the discussion below.
+                      </p>
+                    ) : (
+                      activeTask.comments.map((comment) => (
+                        <div key={comment.id} className="rounded-md border p-3 text-sm">
+                          <div className="mb-1.5 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Avatar className="h-6 w-6">
+                                {comment.author.image && (
+                                  <AvatarImage
+                                    src={comment.author.image}
+                                    alt={comment.author.name || comment.author.email}
+                                  />
+                                )}
+                                <AvatarFallback className="text-[10px]">
+                                  {getInitials(comment.author.name, comment.author.email)}
+                                </AvatarFallback>
+                              </Avatar>
+                              <span className="font-medium">
+                                {comment.author.name || comment.author.email}
+                              </span>
+                              <span className="text-xs text-muted-foreground">
+                                {format(new Date(comment.createdAt), "MMM d, h:mm a")}
+                              </span>
+                            </div>
+                            {(comment.author.id === currentUserId || canDeleteAny) && (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteComment(comment.id)}
+                                className="text-xs text-muted-foreground hover:text-destructive cursor-pointer"
+                                aria-label="Delete comment"
+                              >
+                                Delete
+                              </button>
+                            )}
                           </div>
-                          {(comment.author.id === currentUserId || canDeleteAny) && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteComment(comment.id)}
-                              className="text-xs text-muted-foreground hover:text-destructive cursor-pointer"
-                              aria-label="Delete comment"
-                            >
-                              Delete
-                            </button>
-                          )}
+                          <MarkdownRenderer content={comment.content} />
                         </div>
-                        <MarkdownRenderer content={comment.content} />
-                      </div>
-                    ))}
+                      ))
+                    )}
                   </div>
 
-                  <form onSubmit={handleAddComment} className="flex gap-2">
-                    <Input
+                  <form onSubmit={handleAddComment} className="space-y-2">
+                    <Textarea
                       value={commentText}
                       onChange={(e) => setCommentText(e.target.value)}
-                      placeholder="Write a comment..."
+                      onKeyDown={(e) => {
+                        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+                          e.preventDefault();
+                          void submitComment();
+                        }
+                      }}
+                      rows={2}
+                      placeholder="Write a comment (Markdown supported · Ctrl/⌘+Enter to send)..."
                     />
-                    <Button
-                      type="submit"
-                      size="icon"
-                      disabled={commenting}
-                      aria-label="Post comment"
-                    >
-                      {commenting ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                      ) : (
-                        <Send className="h-4 w-4" />
-                      )}
-                    </Button>
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] text-muted-foreground">
+                        Press Ctrl+Enter / ⌘+Enter to post
+                      </span>
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={commenting || !commentText.trim()}
+                      >
+                        {commenting ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <Send className="h-3.5 w-3.5" />
+                        )}
+                        Post comment
+                      </Button>
+                    </div>
                   </form>
                 </>
               ) : (
@@ -657,6 +1159,20 @@ export function TaskDetailSheet({
 
           {/* Sidebar metadata */}
           <div className="space-y-4">
+            {doneColumn && !isDone && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="w-full border-emerald-500/40 text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400"
+                disabled={saving}
+                onClick={() => savePatch({ columnId: doneColumn.id })}
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                Mark as Done
+              </Button>
+            )}
+
             <div className="space-y-1.5">
               <Label>Status</Label>
               <Select
@@ -675,6 +1191,31 @@ export function TaskDetailSheet({
                 </SelectContent>
               </Select>
             </div>
+
+            {sprints.length > 0 && (
+              <div className="space-y-1.5">
+                <Label>Sprint</Label>
+                <Select
+                  value={activeTask.sprintId ?? "BACKLOG"}
+                  onValueChange={(v) =>
+                    savePatch({ sprintId: v === "BACKLOG" ? null : v })
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="BACKLOG">Backlog</SelectItem>
+                    {sprints.map((s) => (
+                      <SelectItem key={s.id} value={s.id}>
+                        {s.name}
+                        {s.status === "ACTIVE" ? " (Active)" : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <Label>Priority</Label>
@@ -742,16 +1283,26 @@ export function TaskDetailSheet({
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="task-due-date">Due date</Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="task-due-date">Due date</Label>
+                {dueDateValue && (
+                  <button
+                    type="button"
+                    onClick={() => savePatch({ dueDate: null })}
+                    className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                    Clear
+                  </button>
+                )}
+              </div>
               <Input
                 id="task-due-date"
                 type="date"
                 value={dueDateValue}
                 onChange={(e) =>
                   savePatch({
-                    dueDate: e.target.value
-                      ? new Date(e.target.value).toISOString()
-                      : null,
+                    dueDate: parseDateInputToIso(e.target.value),
                   })
                 }
               />
@@ -759,29 +1310,82 @@ export function TaskDetailSheet({
 
             <div className="space-y-1.5">
               <Label>Labels</Label>
-              <div className="flex flex-wrap gap-1.5">
-                {labels.map((label) => {
-                  const selected = activeTask.labels.some((l) => l.id === label.id);
-                  return (
-                    <button
-                      key={label.id}
-                      type="button"
-                      onClick={() => toggleLabel(label.id)}
-                      className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
-                        selected
-                          ? "border-primary bg-primary/10 text-foreground"
-                          : "text-muted-foreground hover:bg-accent"
-                      )}
-                    >
-                      <span
-                        className="h-2 w-2 rounded-full"
-                        style={{ backgroundColor: label.color }}
-                      />
-                      {label.name}
-                    </button>
-                  );
-                })}
+              {labels.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No labels in this workspace yet.
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {labels.map((label) => {
+                    const selected = activeTask.labels.some(
+                      (l) => l.id === label.id
+                    );
+                    return (
+                      <button
+                        key={label.id}
+                        type="button"
+                        onClick={() => toggleLabel(label.id)}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+                          selected
+                            ? "border-primary bg-primary/10 text-foreground"
+                            : "text-muted-foreground hover:bg-accent"
+                        )}
+                      >
+                        <span
+                          className="h-2 w-2 rounded-full"
+                          style={{ backgroundColor: label.color }}
+                        />
+                        {label.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <Separator />
+
+            {/* Task Metadata Details */}
+            <div className="space-y-2 rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
+              <div className="flex items-center justify-between gap-2">
+                <span>Created by</span>
+                <span className="truncate font-medium text-foreground">
+                  {creatorDisplay}
+                </span>
+              </div>
+              {activeTask.createdAt && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1">
+                    <Clock className="h-3 w-3" />
+                    Created
+                  </span>
+                  <span
+                    title={format(new Date(activeTask.createdAt), "PPpp")}
+                  >
+                    {formatDistanceToNow(new Date(activeTask.createdAt), {
+                      addSuffix: true,
+                    })}
+                  </span>
+                </div>
+              )}
+              {activeTask.updatedAt && (
+                <div className="flex items-center justify-between gap-2">
+                  <span>Updated</span>
+                  <span
+                    title={format(new Date(activeTask.updatedAt), "PPpp")}
+                  >
+                    {formatDistanceToNow(new Date(activeTask.updatedAt), {
+                      addSuffix: true,
+                    })}
+                  </span>
+                </div>
+              )}
+              <div className="flex items-center justify-between gap-2">
+                <span>Column</span>
+                <span className="font-medium text-foreground">
+                  {currentColumn?.name ?? "Unknown"}
+                </span>
               </div>
             </div>
           </div>

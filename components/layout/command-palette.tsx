@@ -4,15 +4,21 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
+  Activity,
+  CheckCircle2,
+  Code2,
   FolderKanban,
+  Layers,
   LayoutDashboard,
+  ListTodo,
   Moon,
   Search,
   Settings,
+  ShieldCheck,
   Sun,
-  CheckCircle2,
+  Users,
 } from "lucide-react";
-import { PRIORITY_META, PriorityValue } from "@/lib/board-types";
+import { PriorityValue } from "@/lib/board-types";
 import { cn } from "@/lib/utils";
 import {
   Dialog,
@@ -33,6 +39,7 @@ export interface CommandTaskItem {
 
 interface CommandPaletteProps {
   workspaceSlug: string;
+  isAdmin?: boolean;
   projects: Array<{ id: string; name: string; key: string; color: string }>;
   tasks: CommandTaskItem[];
 }
@@ -48,6 +55,7 @@ interface PaletteEntry {
 
 export function CommandPalette({
   workspaceSlug,
+  isAdmin = false,
   projects,
   tasks,
 }: CommandPaletteProps) {
@@ -82,6 +90,14 @@ export function CommandPalette({
         onSelect: () => router.push(`/${workspaceSlug}`),
       },
       {
+        id: "nav-all-tasks",
+        group: "Navigation",
+        label: "Go to All Tasks Explorer",
+        hint: "Cross-Project",
+        icon: <ListTodo className="h-4 w-4 text-muted-foreground" />,
+        onSelect: () => router.push(`/${workspaceSlug}/tasks`),
+      },
+      {
         id: "nav-settings",
         group: "Navigation",
         label: "Go to Workspace Settings",
@@ -89,6 +105,50 @@ export function CommandPalette({
         icon: <Settings className="h-4 w-4 text-muted-foreground" />,
         onSelect: () => router.push(`/${workspaceSlug}/settings`),
       },
+      ...(isAdmin
+        ? [
+            {
+              id: "nav-admin",
+              group: "Admin Portal",
+              label: "Admin Portal & All Pages Directory",
+              hint: "Overview",
+              icon: <ShieldCheck className="h-4 w-4 text-primary" />,
+              onSelect: () => router.push(`/${workspaceSlug}/admin`),
+            },
+            {
+              id: "nav-admin-ops",
+              group: "Admin Portal",
+              label: "Admin: Projects, Sprints & Blockers",
+              hint: "Operations",
+              icon: <Layers className="h-4 w-4 text-violet-500" />,
+              onSelect: () => router.push(`/${workspaceSlug}/admin/operations`),
+            },
+            {
+              id: "nav-admin-users",
+              group: "Admin Portal",
+              label: "Admin: Users, Roles & Invites",
+              hint: "RBAC",
+              icon: <Users className="h-4 w-4 text-sky-500" />,
+              onSelect: () => router.push(`/${workspaceSlug}/admin/users`),
+            },
+            {
+              id: "nav-admin-audit",
+              group: "Admin Portal",
+              label: "Admin: Audit Log Explorer",
+              hint: "Logs & CSV",
+              icon: <Activity className="h-4 w-4 text-amber-500" />,
+              onSelect: () => router.push(`/${workspaceSlug}/admin/audit`),
+            },
+            {
+              id: "nav-admin-code",
+              group: "Admin Portal",
+              label: "Admin: Source Code Explorer",
+              hint: "Preview Code",
+              icon: <Code2 className="h-4 w-4 text-indigo-500" />,
+              onSelect: () => router.push(`/${workspaceSlug}/admin/code`),
+            },
+          ]
+        : []),
       {
         id: "action-theme",
         group: "Actions",
@@ -160,7 +220,7 @@ export function CommandPalette({
     }
 
     return list;
-  }, [query, projects, tasks, workspaceSlug, resolvedTheme, setTheme, router]);
+  }, [query, projects, tasks, workspaceSlug, isAdmin, resolvedTheme, setTheme, router]);
 
   function runEntry(entry?: PaletteEntry) {
     if (!entry) return;
@@ -237,34 +297,44 @@ export function CommandPalette({
               </p>
             ) : (
               <div className="space-y-1">
-                {entries.map((entry, idx) => (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    onMouseEnter={() => setActiveIndex(idx)}
-                    onClick={() => runEntry(entry)}
-                    className={cn(
-                      "flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left text-sm cursor-pointer",
-                      idx === activeIndex
-                        ? "bg-accent text-accent-foreground"
-                        : "hover:bg-accent/50"
-                    )}
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      {entry.icon}
-                      <span className="truncate">{entry.label}</span>
-                    </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      {entry.hint ?? entry.group}
-                    </span>
-                  </button>
-                ))}
+                {entries.map((entry, idx) => {
+                  const showGroup =
+                    idx === 0 || entries[idx - 1].group !== entry.group;
+                  return (
+                    <React.Fragment key={entry.id}>
+                      {showGroup && (
+                        <p className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground first:pt-1">
+                          {entry.group}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        onMouseEnter={() => setActiveIndex(idx)}
+                        onClick={() => runEntry(entry)}
+                        className={cn(
+                          "flex w-full items-center justify-between gap-3 rounded-md px-2.5 py-2 text-left text-sm transition-all duration-150 cursor-pointer",
+                          idx === activeIndex
+                            ? "translate-x-0.5 bg-accent text-accent-foreground shadow-xs"
+                            : "hover:bg-accent/50"
+                        )}
+                      >
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          {entry.icon}
+                          <span className="truncate">{entry.label}</span>
+                        </span>
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          {entry.hint ?? entry.group}
+                        </span>
+                      </button>
+                    </React.Fragment>
+                  );
+                })}
               </div>
             )}
           </div>
           <div className="flex items-center justify-between border-t bg-muted/30 px-3 py-1.5 text-[11px] text-muted-foreground">
             <span>↑↓ Navigate · ↵ Open · Esc Close</span>
-            <span>{PRIORITY_META.URGENT.label ? "TaskFlow" : ""}</span>
+            <span>{entries.length} results</span>
           </div>
         </DialogContent>
       </Dialog>

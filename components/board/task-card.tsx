@@ -2,10 +2,17 @@
 
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { Calendar, CheckSquare, MessageSquare } from "lucide-react";
-import { format, isPast, isToday } from "date-fns";
+import {
+  AlignLeft,
+  Ban,
+  Calendar,
+  CheckSquare,
+  MessageSquare,
+  Paperclip,
+} from "lucide-react";
+import { format } from "date-fns";
 import { BoardTask, PRIORITY_META } from "@/lib/board-types";
-import { cn, getInitials } from "@/lib/utils";
+import { cn, getDaysDeltaLabel, getDueStatus, getInitials } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 interface TaskCardProps {
@@ -43,9 +50,17 @@ export function TaskCard({
 
   const priority = PRIORITY_META[task.priority];
   const dueDateObj = task.dueDate ? new Date(task.dueDate) : null;
-  const isOverdue =
-    dueDateObj && !isDoneColumn && isPast(dueDateObj) && !isToday(dueDateObj);
+  const dueStatus = getDueStatus(task.dueDate, isDoneColumn);
+  const dueDelta = getDaysDeltaLabel(task.dueDate);
   const completedSubtasks = task.subtasks.filter((s) => s.completed).length;
+  const subtaskPct =
+    task.subtasks.length > 0
+      ? Math.round((completedSubtasks / task.subtasks.length) * 100)
+      : 0;
+  const hasDescription = Boolean(task.description?.trim());
+  const openBlockers = task.blockedBy.filter(
+    (d) => d.task.columnCategory !== "DONE"
+  );
 
   return (
     <div
@@ -62,15 +77,27 @@ export function TaskCard({
         }
       }}
       className={cn(
-        "group rounded-lg border bg-card p-3 text-left shadow-xs transition-all hover:border-primary/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-grab active:cursor-grabbing",
-        isDragging && "opacity-40",
-        isOverlay && "rotate-1 shadow-lg ring-2 ring-primary/40"
+        "group rounded-lg border bg-card p-3 text-left shadow-xs transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-primary/50 hover:shadow-md hover:shadow-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring cursor-grab active:cursor-grabbing",
+        dueStatus === "overdue" && "border-destructive/40",
+        isDragging && "opacity-40 scale-[0.98]",
+        isOverlay && "rotate-2 scale-[1.03] shadow-2xl ring-2 ring-primary/50"
       )}
     >
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <span className="font-mono text-[11px] text-muted-foreground">
-          {projectKey}-{task.number}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="font-mono text-[11px] text-muted-foreground">
+            {projectKey}-{task.number}
+          </span>
+          {openBlockers.length > 0 && !isDoneColumn && (
+            <span
+              className="inline-flex items-center gap-0.5 rounded bg-destructive/15 px-1.5 py-0.5 text-[9px] font-semibold text-destructive"
+              title={`Blocked by ${openBlockers.map((b) => `${b.task.projectKey}-${b.task.number}`).join(", ")}`}
+            >
+              <Ban className="h-2.5 w-2.5" />
+              Blocked
+            </span>
+          )}
+        </div>
         {task.priority !== "NONE" && (
           <span
             className={cn(
@@ -78,13 +105,24 @@ export function TaskCard({
               priority.badgeClass
             )}
           >
-            <span className={cn("h-1.5 w-1.5 rounded-full", priority.dotClass)} />
+            <span
+              className={cn(
+                "h-1.5 w-1.5 rounded-full",
+                priority.dotClass,
+                task.priority === "URGENT" && !isDoneColumn && "animate-pulse"
+              )}
+            />
             {priority.label}
           </span>
         )}
       </div>
 
-      <p className="line-clamp-2 text-sm font-medium leading-snug">
+      <p
+        className={cn(
+          "line-clamp-2 text-sm font-medium leading-snug",
+          isDoneColumn && "text-muted-foreground"
+        )}
+      >
         {task.title}
       </p>
 
@@ -105,21 +143,47 @@ export function TaskCard({
         </div>
       )}
 
-      <div className="mt-3 flex items-center justify-between gap-2 text-xs text-muted-foreground">
-        <div className="flex items-center gap-2.5">
+      {task.subtasks.length > 0 && (
+        <div className="mt-2.5 h-1 w-full overflow-hidden rounded-full bg-muted">
+          <div
+            className={cn(
+              "animate-bar-grow h-full rounded-full transition-all",
+              subtaskPct === 100 ? "bg-emerald-500" : "bg-primary"
+            )}
+            style={{ width: `${subtaskPct}%` }}
+          />
+        </div>
+      )}
+
+      <div className="mt-2.5 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-2">
           {dueDateObj && (
             <span
               className={cn(
                 "inline-flex items-center gap-1 text-[11px]",
-                isOverdue && "font-medium text-destructive"
+                dueStatus === "overdue" && "font-medium text-destructive",
+                dueStatus === "today" &&
+                  "font-medium text-amber-600 dark:text-amber-400"
               )}
+              title={dueDelta ?? undefined}
             >
               <Calendar className="h-3 w-3" />
               {format(dueDateObj, "MMM d")}
             </span>
           )}
+          {hasDescription && (
+            <span title="Has description">
+              <AlignLeft className="h-3 w-3" />
+            </span>
+          )}
           {task.subtasks.length > 0 && (
-            <span className="inline-flex items-center gap-1 text-[11px]">
+            <span
+              className={cn(
+                "inline-flex items-center gap-1 text-[11px]",
+                completedSubtasks === task.subtasks.length &&
+                  "text-emerald-600 dark:text-emerald-400"
+              )}
+            >
               <CheckSquare className="h-3 w-3" />
               {completedSubtasks}/{task.subtasks.length}
             </span>
@@ -130,6 +194,12 @@ export function TaskCard({
               {task.comments.length}
             </span>
           )}
+          {task.attachments.length > 0 && (
+            <span className="inline-flex items-center gap-1 text-[11px]">
+              <Paperclip className="h-3 w-3" />
+              {task.attachments.length}
+            </span>
+          )}
           {task.estimate !== null && (
             <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">
               {task.estimate}pt
@@ -138,7 +208,10 @@ export function TaskCard({
         </div>
 
         {task.assignee && (
-          <Avatar className="h-5 w-5" title={task.assignee.name || task.assignee.email}>
+          <Avatar
+            className="h-5 w-5 shrink-0"
+            title={task.assignee.name || task.assignee.email}
+          >
             {task.assignee.image && (
               <AvatarImage
                 src={task.assignee.image}

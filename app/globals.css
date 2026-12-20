@@ -81,3 +81,411 @@ body {
   color: var(--foreground);
   font-feature-settings: "rlig" 1, "calt" 1;
 }
+
+/* ==========================================================================
+   TaskFlow Motion Engine (GPU-accelerated CSS Keyframes)
+   ========================================================================== */
+
+@keyframes tf-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes tf-fade-up {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tf-fade-down {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tf-slide-in-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-100%, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tf-scale-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes tf-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes tf-dialog-out {
+  from {
+    opacity: 1;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes tf-overlay-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes tf-popover-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tf-bar-grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes tf-aurora {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  33% {
+    transform: translate3d(28px, -22px, 0) scale(1.08);
+  }
+  66% {
+    transform: translate3d(-22px, 18px, 0) scale(0.95);
+  }
+}
+
+@keyframes tf-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -10px, 0);
+  }
+}
+
+@keyframes tf-pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--primary) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 0%, transparent);
+  }
+}
+
+@keyframes tf-pulse-ring-danger {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--destructive) 55%, transparent);
+  }
+  70% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--destructive) 0%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--destructive) 0%, transparent);
+  }
+}
+
+@keyframes tf-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes tf-gradient-shift {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+@keyframes tf-code-reveal {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes tf-glow-breathe {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--primary) 18%, transparent),
+      0 12px 32px -16px color-mix(in srgb, var(--primary) 28%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--primary) 35%, transparent),
+      0 14px 40px -12px color-mix(in srgb, var(--primary) 42%, transparent);
+  }
+}
+
+@keyframes tf-match-pulse {
+  0%,
+  100% {
+    background-color: rgb(245 158 11 / 0.18);
+  }
+  50% {
+    background-color: rgb(245 158 11 / 0.34);
+  }
+}
+
+@keyframes tf-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Animation utilities */
+.animate-fade-in {
+  animation: tf-fade-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-up {
+  animation: tf-fade-up 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-fade-down {
+  animation: tf-fade-down 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-slide-in-left {
+  animation: tf-slide-in-left 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-scale-in {
+  animation: tf-scale-in 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-bar-grow {
+  transform-origin: left center;
+  animation: tf-bar-grow 0.75s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-aurora {
+  animation: tf-aurora 16s ease-in-out infinite;
+}
+
+.animate-aurora-slow {
+  animation: tf-aurora 22s ease-in-out infinite reverse;
+}
+
+.animate-float {
+  animation: tf-float 6s ease-in-out infinite;
+}
+
+.animate-float-delayed {
+  animation: tf-float 7.5s ease-in-out infinite;
+  animation-delay: -2.2s;
+}
+
+.animate-float-slow {
+  animation: tf-float 9s ease-in-out infinite;
+  animation-delay: -4s;
+}
+
+.animate-pulse-ring {
+  animation: tf-pulse-ring 2.4s ease-out infinite;
+}
+
+.animate-pulse-ring-danger {
+  animation: tf-pulse-ring-danger 2.2s ease-out infinite;
+}
+
+.animate-gradient-text {
+  background-size: 200% 200%;
+  animation: tf-gradient-shift 6s ease infinite;
+}
+
+.animate-shimmer {
+  background-size: 200% 100%;
+  animation: tf-shimmer 2.8s linear infinite;
+}
+
+.animate-code-reveal {
+  animation: tf-code-reveal 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-glow-breathe {
+  animation: tf-glow-breathe 4.5s ease-in-out infinite;
+}
+
+.animate-match-pulse {
+  animation: tf-match-pulse 1.8s ease-in-out infinite;
+}
+
+.animate-blink {
+  animation: tf-blink 1.1s steps(1, end) infinite;
+}
+
+/* Staggered entrance delays */
+.stagger-1 {
+  animation-delay: 40ms;
+}
+.stagger-2 {
+  animation-delay: 90ms;
+}
+.stagger-3 {
+  animation-delay: 140ms;
+}
+.stagger-4 {
+  animation-delay: 190ms;
+}
+.stagger-5 {
+  animation-delay: 240ms;
+}
+.stagger-6 {
+  animation-delay: 290ms;
+}
+.stagger-7 {
+  animation-delay: 340ms;
+}
+.stagger-8 {
+  animation-delay: 390ms;
+}
+
+/* Radix UI animated states */
+.tf-dialog-overlay[data-state="open"] {
+  animation: tf-fade-in 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.tf-dialog-overlay[data-state="closed"] {
+  animation: tf-overlay-out 0.16s ease-in forwards;
+}
+
+.tf-dialog-content[data-state="open"] {
+  animation: tf-dialog-in 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.tf-dialog-content[data-state="closed"] {
+  animation: tf-dialog-out 0.16s ease-in forwards;
+}
+
+.tf-popover-content[data-state="open"] {
+  animation: tf-popover-in 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+.tf-popover-content[data-state="closed"] {
+  animation: tf-overlay-out 0.12s ease-in forwards;
+}
+
+/* Surface & interactive polish */
+.card-interactive {
+  transition:
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease;
+}
+
+.card-interactive:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: color-mix(in srgb, var(--primary) 45%, var(--border));
+  box-shadow:
+    0 10px 24px -12px color-mix(in srgb, var(--primary) 28%, transparent),
+    0 2px 6px -2px rgb(0 0 0 / 0.08);
+}
+
+.glass-surface {
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+  backdrop-filter: blur(16px) saturate(140%);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+}
+
+.bg-dot-grid {
+  background-image: radial-gradient(
+    color-mix(in srgb, var(--foreground) 11%, transparent) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+}
+
+/* Polished subtle scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted-foreground) 30%, transparent);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--muted-foreground) 50%, transparent);
+}
+
+/* Respect user accessibility preferences */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
