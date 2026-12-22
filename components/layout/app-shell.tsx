@@ -11,6 +11,7 @@ import {
   ListTodo,
   LogOut,
   Menu,
+  PlayCircle,
   Settings,
   ShieldCheck,
   UserCog,
@@ -157,6 +158,19 @@ export function AppShell({
           >
             <ListTodo className="h-4 w-4" />
             <span>All Tasks</span>
+          </Link>
+          <Link
+            href={`/${currentWorkspace.slug}/guide`}
+            onClick={() => setMobileOpen(false)}
+            className={cn(
+              "relative flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium transition-all duration-150",
+              pathname === `/${currentWorkspace.slug}/guide`
+                ? "bg-accent text-accent-foreground shadow-xs before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-0.5 before:rounded-full before:bg-primary"
+                : "text-muted-foreground hover:translate-x-0.5 hover:bg-accent/60 hover:text-foreground"
+            )}
+          >
+            <PlayCircle className="h-4 w-4 text-primary" />
+            <span>Demo Video</span>
           </Link>
           <Link
             href={`/${currentWorkspace.slug}/settings`}
