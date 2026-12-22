@@ -6,6 +6,48 @@ import { db } from "@/lib/db";
 import { requireWorkspaceRole } from "@/lib/auth-guard";
 import { logActivity } from "@/lib/activity";
 import { dispatchWebhookEvent } from "@/lib/webhooks";
+import { sendTaskAssignedEmail } from "@/lib/mail";
+
+function notifyTaskAssignee(params: {
+  assigneeId: string;
+  actorId: string;
+  assignerName: string;
+  workspaceName: string;
+  workspaceSlug: string;
+  projectId: string;
+  taskId: string;
+  taskKey: string;
+  taskTitle: string;
+  priority: string;
+  dueDate: Date | null;
+}) {
+  if (params.assigneeId === params.actorId) return;
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+  const taskUrl = `${baseUrl}/${params.workspaceSlug}/projects/${params.projectId}?task=${params.taskId}`;
+
+  void db.user
+    .findUnique({
+      where: { id: params.assigneeId },
+      select: { email: true, name: true },
+    })
+    .then((assignee) => {
+      if (!assignee?.email) return;
+      return sendTaskAssignedEmail({
+        to: assignee.email,
+        assigneeName: assignee.name || assignee.email,
+        assignerName: params.assignerName,
+        workspaceName: params.workspaceName,
+        taskKey: params.taskKey,
+        taskTitle: params.taskTitle,
+        priority: params.priority,
+        dueDate: params.dueDate,
+        taskUrl,
+      });
+    })
+    .catch((err) => {
+      console.error("[TaskFlow Assignee Notify Error]", err);
+    });
+}
 import {
   bulkDeleteTasksSchema,
   bulkUpdateTasksSchema,
@@ -101,6 +143,22 @@ export async function createTaskAction(
       sprintId: task.sprintId,
     });
 
+    if (task.assigneeId) {
+      notifyTaskAssignee({
+        assigneeId: task.assigneeId,
+        actorId: user.id,
+        assignerName: user.name || user.email,
+        workspaceName: workspace.name,
+        workspaceSlug: workspace.slug,
+        projectId: project.id,
+        taskId: task.id,
+        taskKey: `${project.key}-${task.number}`,
+        taskTitle: task.title,
+        priority: task.priority,
+        dueDate: task.dueDate,
+      });
+    }
+
     revalidatePath(`/${workspace.slug}`);
     revalidatePath(`/${workspace.slug}/projects/${project.id}`);
     return ok({ id: task.id, number: task.number });
@@ -187,6 +245,31 @@ export async function updateTaskAction(
       title: parsed.data.title ?? existing.title,
       projectId: existing.project.id,
     });
+
+    if (
+      parsed.data.assigneeId &&
+      parsed.data.assigneeId !== existing.assigneeId
+    ) {
+      const nextDueDate =
+        parsed.data.dueDate === undefined
+          ? existing.dueDate
+          : parsed.data.dueDate
+            ? new Date(parsed.data.dueDate)
+            : null;
+      notifyTaskAssignee({
+        assigneeId: parsed.data.assigneeId,
+        actorId: user.id,
+        assignerName: user.name || user.email,
+        workspaceName: workspace.name,
+        workspaceSlug: workspace.slug,
+        projectId: existing.project.id,
+        taskId: existing.id,
+        taskKey: `${existing.project.key}-${existing.number}`,
+        taskTitle: parsed.data.title ?? existing.title,
+        priority: parsed.data.priority ?? existing.priority,
+        dueDate: nextDueDate,
+      });
+    }
 
     revalidatePath(`/${workspace.slug}`);
     revalidatePath(`/${workspace.slug}/projects/${existing.project.id}`);
