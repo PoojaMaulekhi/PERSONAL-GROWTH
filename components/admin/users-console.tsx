@@ -139,7 +139,15 @@ export function UsersConsole({
         return;
       }
       setEmail("");
-      toast.success("Invite link created");
+      if (res.data.emailSent) {
+        toast.success(`Invite email sent to ${email}!`);
+      } else {
+        toast.warning(
+          res.data.emailError
+            ? `Invite link created, email failed: ${res.data.emailError}`
+            : "Invite link created (copy from below to share)"
+        );
+      }
       router.refresh();
     } finally {
       setInviting(false);

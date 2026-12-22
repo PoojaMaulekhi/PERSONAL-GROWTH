@@ -170,8 +170,17 @@ export function WorkspaceSettings({
         return;
       }
       setLastInviteUrl(res.data.inviteUrl);
+      const sentTo = inviteEmail;
       setInviteEmail("");
-      toast.success("Invite link generated!");
+      if (res.data.emailSent) {
+        toast.success(`Invite email sent to ${sentTo}!`);
+      } else {
+        toast.warning(
+          res.data.emailError
+            ? `Invite link created, email failed: ${res.data.emailError}`
+            : "Invite link generated! (Add SMTP in .env to email directly)"
+        );
+      }
       router.refresh();
     } finally {
       setInviting(false);

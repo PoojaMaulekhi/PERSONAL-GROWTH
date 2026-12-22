@@ -6,6 +6,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireUser, requireWorkspaceRole } from "@/lib/auth-guard";
 import { logActivity } from "@/lib/activity";
+import { sendInviteEmail } from "@/lib/mail";
 import {
   inviteMemberSchema,
   removeMemberSchema,
@@ -15,7 +16,14 @@ import { ActionResult, fail, ok } from "@/lib/action-result";
 
 export async function inviteMemberAction(
   input: unknown
-): Promise<ActionResult<{ token: string; inviteUrl: string }>> {
+): Promise<
+  ActionResult<{
+    token: string;
+    inviteUrl: string;
+    emailSent: boolean;
+    emailError?: string;
+  }>
+> {
   const parsed = inviteMemberSchema.safeParse(input);
   if (!parsed.success) {
     return fail(parsed.error.issues[0]?.message ?? "Invalid invite input");
@@ -81,8 +89,23 @@ export async function inviteMemberAction(
     });
 
     const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+    const inviteUrl = `${baseUrl}/invite/${token}`;
+
+    const mailResult = await sendInviteEmail({
+      to: parsed.data.email,
+      workspaceName: workspace.name,
+      inviterName: user.name || user.email,
+      role: parsed.data.role,
+      inviteUrl,
+    });
+
     revalidatePath(`/${workspace.slug}/settings`);
-    return ok({ token, inviteUrl: `${baseUrl}/invite/${token}` });
+    return ok({
+      token,
+      inviteUrl,
+      emailSent: mailResult.sent,
+      ...(mailResult.reason ? { emailError: mailResult.reason } : {}),
+    });
   } catch (error) {
     return fail(error);
   }
