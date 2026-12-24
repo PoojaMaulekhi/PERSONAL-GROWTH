@@ -1,7 +1,7 @@
 #!/bin/bash
 # Sync local code with GitHub repo: PERSONAL-GROWTH
 
-REPO_URL="https://github.com/PoojaMaulekhi/PERSONAL-GROWTH.git"
+REPO_URL="https://PoojaMaulekhi@github.com/PoojaMaulekhi/PERSONAL-GROWTH.git"
 BRANCH="main"
 MSG="${1:-Auto sync $(date '+%Y-%m-%d %H:%M')}"
 
@@ -20,6 +20,9 @@ git add .
 git commit -m "$MSG" 2>/dev/null || echo "Koi naya change nahi hai commit ke liye."
 
 # Push
-git push -u origin "$BRANCH"
-
-echo "Sync complete!"
+if git push -u origin "$BRANCH"; then
+  echo "Sync complete!"
+else
+  echo "ERROR: git push failed! Check GitHub login/permissions."
+  exit 1
+fi
